@@ -2,6 +2,13 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.44
+
+- „Filme“ bündelt Suche, kombinierbare Filter und Sortierung aus „Entdecken“. Filter bleiben in derselben Sitzung beim Hauptseitenwechsel erhalten.
+- Die Fernbedienung wechselt zwischen Filmen und räumlich nahen Filtern. Der Fokus bleibt beim Laden stabil. Ein fehlgeschlagener Erstabruf der Filme lässt sich direkt wiederholen.
+- Genre-Mehrfachwahl im Dreierspaltenraster mit Symbolen. Lange Namen werden im Fokus ausgeschrieben, auch wenn gleichzeitig ein Nachladefehler angezeigt wird.
+- Die Besetzung zeigt Randpfeile und Restzahl. Der Fokus kehrt zur gemerkten Person zurück, auch nach dem Öffnen des nächsten ungesehenen Sammlungsfilms.
+
 ## 0.1.43
 
 - Gesehene Filme haben einen matten salbeigrünen Posterrand und ein farblich passendes Badge unter dem Titel. Die Bildfläche bleibt frei.

@@ -59,6 +59,7 @@ for (const method of ['DirectPlay', 'Transcode']) test(method + ': Wiederaufnahm
     assert.equal(await page.locator('#auth-password').inputValue(), '');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
     assert.equal(calls.filter((call) => call.path === 'items').length, 1);
     assert.equal(calls.find((call) => call.path === 'items').limit, 20);

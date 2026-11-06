@@ -361,8 +361,8 @@
       var played = filter === 'played' ? '&isPlayed=true' : (filter === 'unplayed' ? '&isPlayed=false' : '');
       return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=Overview&isFavorite=true' + played, start, limit, false, callback);
     }
-    function genres(callback) {
-      return pageRequest('/Genres?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&sortBy=SortName&sortOrder=Ascending', 0, 100, true, callback);
+    function genres(start, limit, callback) {
+      return pageRequest('/Genres?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&sortBy=SortName&sortOrder=Ascending', start, limit, true, callback);
     }
     function discoverMovies(start, limit, callback, filter, genreId, sort) {
       return filterMovies(start, limit, callback, { filter: filter, genreIds: genreId ? [genreId] : [], sort: sort });

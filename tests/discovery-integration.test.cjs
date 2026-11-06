@@ -11,19 +11,28 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
   const browser = await chromium.launch({ headless: true, args: ['--disable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const requests = [];
+  const actorName = 'Alex Star von der langen Schauspielerfamilie';
+  let failBrowse = false;
+  let finishBrowse;
+  const browseFailure = new Promise(resolve => { finishBrowse = resolve; });
   try {
     await page.clock.install({ time: new Date(2026, 0, 1, 23, 30, 0) });
     await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user', Name: 'Test' } } }));
     await page.route('**/Genres?*', route => route.fulfill({ json: { Items: [{ Id: 'genre1', Name: 'Action' }, { Id: 'genre2', Name: 'Drama' }], StartIndex: 0, TotalRecordCount: 2 } }));
-    await page.route('**/Persons?*', route => route.fulfill({ json: { Items: [{ Id: 'actor1', Name: 'Alex Star' }], StartIndex: 0, TotalRecordCount: 1 } }));
+    await page.route('**/Persons?*', route => route.fulfill({ json: { Items: [{ Id: 'actor1', Name: actorName }], StartIndex: 0, TotalRecordCount: 1 } }));
     await page.route('**/Users/user/Items/latest0', route => route.fulfill({ json: { Id: 'latest0', Name: 'Film 0', ProductionYear: 2020, RunTimeTicks: 72000000000, Genres: ['Action', 'Drama'], People: [] } }));
     await page.route('**/Users/user/Items/latest1', route => route.fulfill({ json: { Id: 'latest1', Name: 'Film 1', RunTimeTicks: 72000000000, UserData: { PlaybackPositionTicks: 18000000000 }, People: [] } }));
-    await page.route('**/Items?*', route => {
+    await page.route('**/Items?*', async route => {
       const q = new URL(route.request().url()).searchParams;
       requests.push({ sort: q.get('sortBy'), order: q.get('sortOrder'), years: q.get('years'), filter: q.get('filters'), played: q.get('isPlayed'), favorite: q.get('isFavorite'), start: q.get('startIndex'), genre: q.get('genreIds'), actor: q.get('personIds') });
       const latest = q.get('sortBy') === 'DateCreated';
       const favorite = q.get('isFavorite') === 'true';
       const discover = !favorite && ['SortName', 'ProductionYear,SortName'].includes(q.get('sortBy'));
+      if (discover && failBrowse) {
+        failBrowse = false;
+        await browseFailure;
+        return route.fulfill({ status: 500 });
+      }
       const items = latest ? Array.from({ length: 5 }, (_, i) => ({ Id: `latest${i}`, Name: `Film ${i}` })) : (favorite || discover ? [{ Id: 'm1', Name: 'Ein Film', UserData: { PlayedPercentage: 35 } }] : []);
       if (discover && !q.has('isPlayed')) {
         items.push(
@@ -57,8 +66,25 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.waitForFunction(() => document.getElementById('favorites-filter').textContent === 'Nicht als gesehen markiert');
     await page.waitForTimeout(100);
     assert.ok(requests.some(r => r.favorite === 'true' && r.played === 'false'));
-    await page.locator('[data-page="entdecken"]').click();
+    failBrowse = true;
+    await page.locator('[data-page="filme"]').click();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
+    finishBrowse();
+    await page.locator('#movie-retry').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'movie-retry');
+    await page.keyboard.press('Enter');
     await page.locator('#section-cards [data-movie-id="m1"]').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'm1');
+    assert.equal(await page.locator('#movie-retry').isVisible(), false);
+    await page.locator('[data-movie-id="seen"]').focus();
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-filter');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'seen');
     assert.equal(await page.locator('#favorites-filter').textContent(), 'Alle Filme');
     await page.locator('#favorites-filter').click(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'favorites-filter');
@@ -67,12 +93,19 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     assert.equal(await page.locator('#favorites-filter').isVisible(), true);
     await page.locator('#genre-filter').waitFor({ state: 'visible' });
     await page.locator('#genre-filter').click();
-    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre1'); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre2'); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-apply'); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.getElementById('genre-filter').textContent === 'Genres: 2');
+    await page.locator('[data-genre-id="genre1"]').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre1');
+    await page.keyboard.press('Enter'); await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre2');
+    await page.keyboard.press('Enter'); await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-apply');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('genre-filter').textContent === '2 Genres');
     await page.waitForTimeout(100);
     assert.ok(requests.some(r => r.genre === 'genre1,genre2' && r.played === 'false'));
     await page.locator('#collection-actor-filter').click(); await page.locator('#collection-actor-search').fill('Alex'); await page.clock.runFor(400); await page.locator('[data-actor-id=actor1]').click();
     assert.ok(requests.some(r => r.genre === 'genre1,genre2' && r.actor === 'actor1'));
+    assert.equal(await page.locator('#focused-filter-value').textContent(), actorName);
     await page.locator('#genre-filter').focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'period-filter');
     await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
@@ -97,12 +130,17 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     assert.ok(requests.some(r => r.sort === 'DateCreated' && r.genre === 'genre1,genre2' && r.played === 'false' && r.years === classicYears));
     await page.locator('#discover-search').click();
     assert.equal(await page.locator(':focus').getAttribute('id'), 'search-input');
-    assert.equal(await page.locator('[aria-current="page"]').getAttribute('data-page'), 'entdecken');
+    assert.equal(await page.locator('[aria-current="page"]').getAttribute('data-page'), 'filme');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
-    assert.equal(await page.locator('#collection-actor-filter').textContent(), 'Alex Star');
+    assert.equal(await page.locator('#collection-actor-filter').textContent(), actorName);
     assert.equal(await page.locator('#sort-filter').textContent(), 'Zuletzt hinzugefügt');
     assert.equal(await page.locator('#period-filter').textContent(), 'Vor 1970');
+    await page.locator('[data-page="merkliste"]').click();
+    await page.locator('[data-page="filme"]').click();
+    assert.equal(await page.locator('#genre-filter').textContent(), '2 Genres');
+    assert.equal(await page.locator('#collection-actor-filter').textContent(), actorName);
+    assert.equal(await page.locator('#sort-filter').textContent(), 'Zuletzt hinzugefügt');
     await page.locator('#favorites-filter').click();
     await page.getByRole('button', { name: 'Angefangen', exact: true }).click();
     await page.locator('#section-cards [data-movie-id="latest0"]').waitFor();
@@ -139,5 +177,91 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.locator('#section-cards [data-movie-id="m1"]').waitFor();
     assert.ok(requests.some(r => r.order === 'Ascending' && r.sort === 'ProductionYear,SortName' &&
       r.years.split(',').at(0) === '1880' && r.years.split(',').at(-1) === '2099' && r.actor === null && r.genre === null));
-  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+  } finally { finishBrowse(); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('Genre-Raster behält beim Laden den Fokus und stellt ihn nach einer Wiederholung wieder her', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true, args: ['--disable-gpu'] });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const longGenre = 'Historische Abenteuerkomödien und fantastische Jugendbuchverfilmungen';
+  const genres = Array.from({ length: 31 }, (_, index) => ({
+    Id: `genre${index}`, Name: index === 0 ? 'Action' : (index === 1 || index === 27 ? longGenre : `Genre ${index}`)
+  }));
+  let initialAttempts = 0;
+  let failInitial, finishInitialRetry;
+  const initialFailure = new Promise(resolve => { failInitial = resolve; });
+  const initialRetry = new Promise(resolve => { finishInitialRetry = resolve; });
+  let nextPageAttempts = 0;
+  try {
+    await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user', Name: 'Test' } } }));
+    await page.route('**/Items?*', route => route.fulfill({ json: { Items: [], StartIndex: 0, TotalRecordCount: 0 } }));
+    await page.route('**/Genres?*', async route => {
+      const query = new URL(route.request().url()).searchParams;
+      const start = Number(query.get('startIndex'));
+      if (start === 0 && ++initialAttempts === 1) {
+        await initialFailure;
+        return route.fulfill({ status: 503 });
+      }
+      if (start === 0) { await initialRetry; }
+      if (start > 0 && ++nextPageAttempts === 1) { return route.fulfill({ status: 503 }); }
+      const items = genres.slice(start, start + Number(query.get('limit')));
+      return route.fulfill({ json: { Items: items, StartIndex: start, TotalRecordCount: genres.length } });
+    });
+    await page.goto(base + '/?preview=1');
+    await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
+    await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
+    await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test');
+    await page.locator('#auth-password').fill('password'); await page.locator('#auth-submit').click();
+    await page.locator('[data-page="filme"]').click();
+    await page.locator('#genre-filter').click();
+    const cancel = page.locator('#genre-close');
+    const cancelTop = (await cancel.boundingBox()).y;
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-close');
+    assert.equal(await page.locator('#genre-status').textContent(), 'Genres werden geladen …');
+    failInitial();
+    await page.locator('#genre-retry').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-close');
+    assert.equal((await cancel.boundingBox()).y, cancelTop);
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    for (let i = 0; i < 3; i += 1) { await page.keyboard.press('ArrowUp'); }
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-apply');
+    finishInitialRetry();
+    const action = page.getByRole('button', { name: 'Action', exact: true });
+    await action.waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-apply');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre0');
+    assert.equal(await action.locator('svg').count(), 1);
+    await page.keyboard.down('Enter'); await page.keyboard.down('Enter'); await page.keyboard.up('Enter');
+    assert.equal(await action.getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#genre-focused-name').textContent(), longGenre);
+    await page.keyboard.press('ArrowLeft');
+    for (let row = 0; row < 9; row += 1) { await page.keyboard.press('ArrowDown'); }
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre27');
+    await page.locator('#genre-retry').waitFor();
+    assert.equal(await page.locator('#genre-status').textContent(), 'Genres konnten nicht geladen werden.');
+    assert.equal(await page.locator('#genre-focused-name').textContent(), longGenre);
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.locator('[data-genre-id="genre30"]').waitFor({ state: 'attached' });
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre27');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-genre-id'), 'genre30');
+    assert.equal(await action.getAttribute('aria-pressed'), 'true');
+    await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#genre-filter').textContent(), 'Alle Genres');
+    await page.locator('#genre-filter').click();
+    await page.locator('[data-genre-id="genre30"]').click();
+    await page.locator('#genre-apply').click();
+    await page.locator('#discover-search').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#genre-filter').textContent(), 'Genre 30');
+    assert.equal(nextPageAttempts, 2);
+  } finally {
+    failInitial(); finishInitialRetry();
+    await browser.close(); await new Promise(resolve => server.close(resolve));
+  }
 });

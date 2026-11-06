@@ -1,6 +1,6 @@
 # Fokus-Maps der TV-Oberfläche
 
-Stand: 5. November 2026, Quellstand 0.1.43. Dies ist eine Beschreibung des Ist-Verhaltens mit ausdrücklich getrennten Zieländerungen. Kein Laufzeitcode. Nach Navigationsänderungen mit `move`, dem `keydown`-Handler in app.js und den Verhaltenstests abgleichen.
+Stand: lokaler Quellstand nach 0.1.43. Dies ist eine Beschreibung des Ist-Verhaltens mit ausdrücklich getrennten Zieländerungen. Kein Laufzeitcode. Nach Navigationsänderungen mit `move`, dem `keydown`-Handler in app.js und den Verhaltenstests abgleichen.
 
 **Nachweise:** B = mit Browser und Pfeiltasten beobachtet; Q = aus Quellcode abgeleitet; T = isolierter Verhaltenstest. Die Browserprüfung nutzte 1920×1080 und eine vorhandene Anmeldung. Kein neuer TV-Test, kein echter Filmstart, keine Änderung an Benutzerkonten oder Wiedergabefortschritt. Private Namen und Medien sind abstrahiert.
 
@@ -26,7 +26,7 @@ Sidebar hoch/runter wechselt den Fokus, OK aktiviert den Bereich. Rechts betritt
 
 Vom Sammlungsvorschlag führt Rechts zum Ausblenden-Symbol und Links zurück zum Vorschlag. OK auf dem Symbol entfernt den lokalen Vorschlag und gibt den Fokus an die erste verfügbare Filmkarte zurück. T: `home-integration.test.cjs`.
 
-## 2. Filme, Sammlungsinhalt und Entdecken
+## 2. Filme und Sammlungsinhalt
 
 ```mermaid
 flowchart TD
@@ -36,29 +36,31 @@ flowchart TD
   C -->|rechts am letzten Film mit weiteren Treffern| NEXT[Nächste Fünfergruppe, erster Film]
   C -->|unten mit weiteren Treffern| BELOW[Nächste Gruppe, gleiche Spalte soweit möglich]
   C -->|oben mit Vorgängern| ABOVE[Vorgängergruppe, gleiche Spalte]
-  C -->|oben ohne Vorgänger| F[Erster sichtbarer Kopfzeilenfilter]
+  C -->|oben ohne Vorgänger| F[Kopfzeilenfilter]
   F -->|rechts nach letztem Filter| P[Profil]
   P -->|links| LAST[Letzter sichtbarer Filter]
-  F -->|unten| FIRST[Erste Filmkarte]
+  F -->|unten| FIRST[Filmkarte oder sichtbare Wiederholaktion]
   C -->|OK| D[Filmdetail]
   D -->|Zurück| C
 ```
 
 B: Filter aus Profil per links erreichbar; Sammlungsinhalt + links vom ersten Film → Sidebar. T: horizontales Weiterblättern über mehrere Gruppen, links zur Sidebar, rechts zur gemerkten Karte und Rückkehr nach Detail.
 
-In Entdecken führt rechts von der Sidebar zuerst zu „Filme & Personen suchen“. Die Filterleiste folgt nach rechts, unten führt zur ersten Filmkarte. OK öffnet das Suchfeld. Zurück schließt die Suche, stellt die Filter wieder her und fokussiert den Sucheinstieg. Das Reset-Symbol erscheint bei geänderten Filtern oder geänderter Sortierung und gibt den Fokus nach OK an „Status“ zurück. T: `ui.test.cjs`, `discovery-integration.test.cjs`.
+Unter Filme führt rechts von der Sidebar zu „Suche“. Hoch von der ersten Filmreihe und runter von der Filterleiste wählen das Ziel mit der nächstliegenden horizontalen Mitte. Während des Ladens bleibt der Fokus beim gewählten Filter. Ein abgeschnittener Wert erscheint bei Fokus vollständig unter der Leiste. Scheitert das Laden der leeren Filmliste, führt runter von einem Filter zu „Erneut versuchen“. Nach erfolgreicher Wiederholung geht es zur ersten Filmkarte, sofern die Aktion noch fokussiert ist. Die Filmfilter bleiben beim Hauptseitenwechsel in derselben Sitzung erhalten. Zurück aus dem Suchfeld stellt auch die Filmgruppe und den Sucheinstieg wieder her. Das Reset-Symbol gibt den Fokus nach OK an „Status“ zurück. T: `ui.test.cjs`, `discovery-integration.test.cjs`.
 
 Status, Zeitraum und Sortierung öffnen eine vertikale Auswahl auf dem aktuellen Wert. Hoch und runter bewegen den Fokus. OK übernimmt sofort, Zurück schließt ohne Änderung. Beide Wege kehren zum jeweiligen Filter zurück.
 
-Q: Im Bereich Filme bringt Zurück von einer Filmkarte den Fokus zur Sidebar. Im Sammlungsinhalt führt Zurück dagegen zur Sammlungsliste und zur Ursprungskarte. Auf Entdecken führt Zurück im allgemeinen Fall zu Start. **Zurück ist also aktuell nicht überall dieselbe Sidebar-Abkürzung.** Links am ersten Film bleibt der gemeinsame sichere Weg.
+Die räumliche Navigation im Genreraster ist in Abschnitt 4 beschrieben.
 
-Q/B: Während die Karten noch laden, kann rechts von der Sidebar auf Profil ausweichen. Die gewünschte Inhaltseingabe wird nicht als verlässliche Absicht vorgemerkt. Separater Test mit verzögerter Antwort offen.
+Q: Im Bereich Filme bringt Zurück von einer Filmkarte den Fokus zur Sidebar. Im Sammlungsinhalt führt Zurück dagegen zur Sammlungsliste und zur Ursprungskarte. Links am ersten Film bleibt der gemeinsame sichere Weg.
+
+Q: Außerhalb von Filme kann rechts von der Sidebar auf Profil ausweichen, während die Karten noch laden. Für Filme ist die Verzögerung getestet.
 
 ## 3. Schauspielerfilter: zwei Reihen mit je drei Karten
 
 ```mermaid
 flowchart TD
-  S[Optionale Suche] -->|unten in Entdecken| AZ[Buchstabenauswahl]
+  S[Optionale Suche] -->|unten in Filme| AZ[Buchstabenauswahl]
   AZ -->|unten| A1[Portrait 1]
   S -->|unten ohne Buchstabenauswahl| A1
   A1 <-->|links / rechts| A2[Portrait 2]
@@ -73,20 +75,21 @@ flowchart TD
   ACT <-->|links / rechts| OTHER[Weitere Fußaktionen]
 ```
 
-B/T: „Weitere“ und „Vorherige“ haben feste Plätze. OK behält den Fokus beim Blättern. Am Seitenende bleibt die Taste sichtbar und deaktiviert. Oben führt zur gemerkten Rasterposition, auf einer Teilseite bei Bedarf zur letzten verfügbaren Karte. In Entdecken ist über der ersten Reihe der Buchstabenfilter erreichbar. OK auf einem Portrait wählt den Darsteller, Escape schließt zum Filterauslöser.
+B/T: „Weitere“ und „Vorherige“ haben feste Plätze. OK behält den Fokus beim Blättern. Am Seitenende bleibt die Taste sichtbar und deaktiviert. Oben führt zur gemerkten Rasterposition, auf einer Teilseite bei Bedarf zur letzten verfügbaren Karte. Unter Filme ist über der ersten Reihe der Buchstabenfilter erreichbar. OK auf einem Portrait wählt den Darsteller, Escape schließt zum Filterauslöser.
 
 ## 4. Genre-Dialog
 
 ```mermaid
 flowchart LR
-  G[Gemerkter Listeneintrag] <-->|oben / unten| GN[Andere Genres]
-  G -->|rechts| APPLY[Anwenden]
+  G[Gemerkte Kachel im Dreierspaltenraster] <-->|Richtung innerhalb des Rasters| GN[Andere Genres]
+  G -->|rechts am Rasterrand| APPLY[Anwenden]
   APPLY -->|links| G
-  APPLY <-->|oben / unten| CLEAR[Zurücksetzen]
+  APPLY <-->|oben / unten| CLEAR[Auswahl leeren]
   CLEAR <-->|oben / unten| CANCEL[Abbrechen]
+  CANCEL <-->|bei Ladefehler| RETRY[Erneut versuchen]
 ```
 
-B/T: Öffnen fokussiert das erste Genre. Rechts erreicht „Anwenden“ direkt. Links aus der Aktionsspalte führt zum gemerkten Genre. OK auf einem Genre markiert die Auswahl, „Anwenden“ übernimmt sie und Escape verwirft den Entwurf.
+B/T: Öffnen fokussiert das erste gewählte Genre oder die erste Kachel. Beim Erstladen ohne Kacheln startet der Fokus auf „Abbrechen“. Eine verspätete Antwort lässt die gewählte Aktion stehen. Nur nach erfolgreicher Wiederholung mit weiterhin fokussiertem „Erneut versuchen“ wechselt der Fokus zur gemerkten Kachel oder bei leerem Ergebnis zu „Abbrechen“. Links aus der Aktionsspalte führt zur gemerkten Kachel. OK markiert ein Genre, „Anwenden“ übernimmt die Auswahl und Zurück verwirft den Entwurf. T: `discovery-integration.test.cjs`.
 
 ## 5. Profil und Einstellungen
 
@@ -117,15 +120,15 @@ Q: Escape schließt `connection` insgesamt über `closeConnection` und stellt de
 flowchart TD
   CARD[Filmkarte] -->|OK| PLAY[Abspielen oder Fortsetzen]
   PLAY <-->|links / rechts| ACTIONS[Weitere sichtbare Detailaktionen]
-  PLAY -->|unten| CAST[Erste Besetzungskarte]
+  PLAY -->|unten| CAST[Erste oder gemerkte Besetzungskarte]
   ACTIONS -->|unten| CAST
   CAST -->|oben| PLAY
-  CAST <-->|links / rechts, mit Seitenwechsel und Umlauf| CASTNEXT[Weitere Besetzung]
+  CAST <-->|links / rechts, mit Seitenwechsel| CASTNEXT[Weitere Besetzung]
   CAST -->|OK| PERSON[Personenseite]
   PERSON -->|Zurück über actorOrigin| DETAIL[Ursprüngliches Filmdetail]
 ```
 
-B: Detail öffnet mit Abspielen, unten → erste Besetzungskarte; OK öffnet Personenseite. Q: Besetzung + oben führt immer zur Hauptaktion, nicht zur vorher fokussierten Nebenaktion. Links vom ersten Darsteller lädt die vorherige Fünfergruppe bzw. umlaufend die letzte; rechts entsprechend weiter. Ohne Besetzung gelten lineare Detailregeln.
+B/T: Detail öffnet mit Abspielen. Unten führt zur ersten oder gemerkten Karte. Während eine sichtbare Besetzungsleiste noch leer ist, bleibt der Fokus bei unten auf der Detailaktion. OK öffnet die Personenseite. Zurück stellt die Person und ihre Fünfergruppe wieder her, auch aus dem vorgeschlagenen nächsten Sammlungsfilm. Wurde der Fokus während des Abrufs aktiv verschoben, bleibt er auf der aktuellen Aktion. Oben führt zur Hauptaktion. Links und rechts wechseln an der Gruppengrenze direkt zur benachbarten Person. An den absoluten Listenenden bleibt der Fokus stehen. Pfeile und Restzahl sind keine Fokusziele. Abgeschnittene Namen werden im Fokus unter der Leiste ausgeschrieben. T: `integration.test.cjs`.
 
 Q: Detail + Zurück → Ursprungskarte. Lesedialog ist eigener Zustand; hoch/runter scrollt Text, Zurück schließt ihn. Personenseite nutzt intern Suche als Bereich; die Beschriftung „Zurück zur Suche“ ist deshalb nach Einstieg aus einem Film möglicherweise irreführend. Rückkehrfunktion separat von der Beschriftung prüfen.
 

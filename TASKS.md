@@ -4,7 +4,10 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## Nächste Geräteabnahme
 
-- [ ] 0.1.43 auf dem ersten TV prüfen: Sammlungsvorschlag und Ausblenden, Gesehen-Badge mit Fortsetzungsposition, Entdecken mit Filterkombination und Reset, Suche mit Rückkehr zum Fokus und Profilnavigation.
+- [ ] Version 0.1.44 am 75-Zoll-TV und danach am Tizen-2.4-Zielgerät aus Sitzabstand prüfen. Zwei Genres kombinieren und die Treffer mit Jellyfin abgleichen. Suche, Filter und Fokus beim Zurückgehen prüfen. [Abnahmeplan](docs/TV_UX_ABNAHME.md).
+- [ ] Besetzung am Gerät prüfen. Randpfeile und Restzahl aus Sitzabstand erkennen, zwischen Person 5 und 6 wechseln und aus der Personenseite zur Ursprungskarte zurückkehren.
+- [ ] Zweiten Tizen-2.4-TV beim nächsten erreichbaren Termin mit einem für dieses Gerät signierten Paket aktualisieren. Der letzte bestätigte Stand ist 0.1.39.
+- [ ] Sammlungsvorschläge ausblenden, Gesehen-Badge mit Fortsetzungsposition und Profilnavigation am Gerät prüfen.
 - [ ] Weitere reale Medienformate, HLS-Suchvorgänge, Tonwechsel, Textuntertitel und Wiedergabeende prüfen.
 - [ ] Fehlerfälle mit zwei echten Konten, TV-Neustart, Speicherfehler und Serverausfall am Gerät prüfen.
 
@@ -12,7 +15,7 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 - [ ] Personenseite neu gliedern: kompakte Lebensdaten, lesbare Kurzbiografie und eigene Filmsektion. Biografievorschau darf bei Ordnungszahlen nicht abbrechen.
 - [ ] Personenseite im schmaleren PC-Fenster und auf dem TV getrennt prüfen. Rückweg passend zum Ursprung beschriften.
-- [ ] Ladefokus bei verzögerter Antwort absichern, insbesondere in Filme und Sammlungen.
+- [ ] Ladefokus bei verzögerter Antwort außerhalb der Filmübersicht und des Genredialogs prüfen, insbesondere in Sammlungen.
 - [ ] Offene Gestaltungspunkte anhand der [Fokus-Maps](docs/TV_FOCUS_MAPS.md) am Gerät abnehmen.
 
 ## Wiedergabe

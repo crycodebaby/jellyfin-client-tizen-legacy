@@ -89,6 +89,7 @@ test('Oberfläche, HTTP-Transport und Jellyfin-Client arbeiten mit API-Testantwo
     assert.equal(await page.locator('#auth-password').inputValue(), '');
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
     assert.equal(calls.filter((call) => call.path === 'items').length, 1);
     assert.equal(calls.find((call) => call.path === 'items').limit, 20);
@@ -237,11 +238,22 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   let favorite = false;
-  const movie = { Id: 'movie-1', Name: 'Film A', Overview: 'Beschreibung', ImageTags: {}, People: [{ Id: 'person-1', Name: 'Alex Beispiel', Type: 'Actor', PrimaryImageTag: 'portrait' }] };
+  let detailDelay;
+  const people = Array.from({ length: 12 }, (_, index) => ({
+    Id: 'person-' + (index + 1),
+    Name: index === 0 ? 'Alex Beispiel' : (index === 4 ? 'Alexandra Maria von Beispielstein' : 'Person ' + (index + 1)),
+    Type: 'Actor',
+    PrimaryImageTag: index === 1 ? undefined : 'portrait'
+  }));
+  const movie = { Id: 'movie-1', Name: 'Film A', Overview: 'Beschreibung', ImageTags: {}, People: people };
   try {
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"AccessToken":"token","User":{"Id":"user"}}' }));
-    await page.route('**/Users/user/Items/movie-1', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...movie, UserData: { IsFavorite: favorite } }) }));
+    await page.route('**/Users/user/Items/movie-1', async (route) => {
+      if (detailDelay) { await detailDelay; }
+      return route.fulfill({ json: { ...movie, UserData: { IsFavorite: favorite } } });
+    });
     await page.route('**/Users/user/Items/person-1', (route) => route.fulfill({ json: { Id: 'person-1', Name: 'Alex Beispiel', PremiereDate: '1940-01-01T00:00:00Z', EndDate: '2020-05-03T00:00:00Z', ImageTags: { Primary: 'portrait' } } }));
+    await page.route('**/Users/user/Items/person-11', (route) => route.fulfill({ json: people[10] }));
     await page.route('**/Users/user/FavoriteItems/movie-1', (route) => { favorite = route.request().method() === 'POST'; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ IsFavorite: favorite }) }); });
     await page.route('**/Persons?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: [{ Id: 'person-1', Name: 'Alex Beispiel', ImageTags: { Primary: 'portrait' } }], StartIndex: 0, TotalRecordCount: 1 }) }));
     await page.route('**/Items?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: [movie], StartIndex: 0, TotalRecordCount: 1 }) }));
@@ -249,17 +261,74 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
     await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
     await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test'); await page.locator('#auth-password').fill('test-password'); await page.locator('#auth-submit').click();
+    await page.locator('[data-page="filme"]').click();
     await page.waitForSelector('[data-movie-id="movie-1"]');
     await page.locator('[data-movie-id="movie-1"]').click();
     await page.waitForSelector('#cast-list [data-actor-id="person-1"]');
     assert.equal(await page.locator('#detail-kicker').textContent(), '');
-    assert.match(await page.locator('#cast-list img').getAttribute('src'), /person-1\/Images\/Primary/);
+    assert.match(await page.locator('#cast-list img').first().getAttribute('src'), /person-1\/Images\/Primary/);
+    assert.equal(await page.locator('#cast-list [data-actor-id="person-2"] img').count(), 0);
+    await page.waitForFunction(() => [...document.querySelectorAll('#cast-list .cast-portrait')].slice(0, 2).every((portrait) => getComputedStyle(portrait).backgroundImage.includes('portrait.svg')));
+    assert.equal(await page.locator('#cast-status').textContent(), '');
+    assert.equal(await page.locator('#cast-prev').isVisible(), false);
+    assert.equal(await page.locator('#cast-next').isVisible(), true);
+    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 7');
+    const lastCard = await page.locator('#cast-list .cast-card').last().boundingBox();
+    const nextArrow = await page.locator('#cast-next').boundingBox();
+    assert.ok(nextArrow.x > lastCard.x + lastCard.width);
     await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-1');
+    assert.equal(await page.locator('#cast-focused-name').isVisible(), false);
+    for (let index = 0; index < 4; index += 1) { await page.keyboard.press('ArrowRight'); }
+    assert.equal(await page.locator('#cast-focused-name').textContent(), people[4].Name);
+    const castName = await page.locator('#cast-focused-name').boundingBox();
+    const castRemaining = await page.locator('#cast-remaining').boundingBox();
+    assert.ok(castName.y >= castRemaining.y + castRemaining.height);
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-6');
+    assert.equal(await page.locator('#cast-focused-name').isVisible(), false);
+    assert.equal(await page.locator('#cast-prev').isVisible(), true);
+    assert.equal(await page.locator('#cast-next').isVisible(), true);
+    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 2');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-5');
+    for (let index = 0; index < 8; index += 1) { await page.keyboard.press('ArrowRight'); }
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-12');
+    assert.equal(await page.locator('#cast-list .cast-card').count(), 2);
+    assert.equal(await page.locator('#cast-next').isVisible(), false);
+    assert.equal(await page.locator('#cast-remaining').textContent(), '');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-12');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#actor-back', { state: 'visible' });
+    let finishDetail;
+    detailDelay = new Promise((resolve) => { finishDetail = resolve; });
+    await page.keyboard.press('Escape');
+    await page.locator('#play-button:focus').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'detail-clips');
+    await page.keyboard.press('ArrowLeft');
+    finishDetail();
+    detailDelay = null;
+    await page.locator('#cast-list [data-actor-id="person-12"]').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-12');
     await page.keyboard.press('ArrowUp');
     await page.locator('#save-button').click();
     await page.waitForFunction(() => document.getElementById('save-button').getAttribute('aria-pressed') === 'true');
     assert.equal(favorite, true);
+    await page.locator('#cast-list [data-actor-id="person-11"]').click();
+    await page.waitForSelector('#actor-back', { state: 'visible' });
+    await page.locator('#actor-back').click();
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'person-11');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-movie-id="movie-1"]').click();
     await page.locator('#cast-list [data-actor-id="person-1"]').click();
     await page.waitForSelector('#section-cards [data-movie-id="movie-1"]');
     await page.waitForFunction(() => document.getElementById('person-facts').textContent.includes('1940'));
@@ -272,7 +341,7 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.keyboard.press('Escape');
     await page.locator('[data-page="merkliste"]').click();
     await page.waitForSelector('[data-movie-id="movie-1"]');
-    await page.locator('[data-page="entdecken"]').click();
+    await page.locator('[data-page="filme"]').click();
     await page.locator('#discover-search').click();
     assert.equal(await page.locator('#search-mode').textContent(), 'Filme');
     await page.locator('#search-mode').click();
@@ -320,7 +389,7 @@ test('Sammlungen öffnen Filme und stellen den Fokus beim Zurückgehen wieder he
   try {
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"AccessToken":"token","User":{"Id":"user"}}' }));
     await page.route('**/Users/user/Items/movie-1', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Id: 'movie-1', Name: 'Film A', People: [{ Id: 'person-1', Name: 'Alex', Type: 'Actor' }] }) }));
-    await page.route('**/Users/user/Items/movie-next', (route) => route.fulfill({ json: { Id: 'movie-next', Name: 'Film B', People: [] } }));
+    await page.route('**/Users/user/Items/movie-next', (route) => route.fulfill({ json: { Id: 'movie-next', Name: 'Film B', People: [{ Id: 'person-2', Name: 'Dana', Type: 'Actor' }] } }));
     await page.route('**/Items?*', (route) => {
       const params = new URL(route.request().url()).searchParams;
       const collection = params.get('includeItemTypes') === 'BoxSet';
@@ -348,10 +417,20 @@ test('Sammlungen öffnen Filme und stellen den Fokus beim Zurückgehen wieder he
     assert.equal(await page.locator(':focus').getAttribute('id'), 'collection-next');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#detail-title').textContent(), 'Film B');
+    await page.locator('#cast-list [data-actor-id="person-2"]').waitFor();
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.locator('#actor-back').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'person-2');
+    assert.equal(await page.locator('#detail-title').textContent(), 'Film B');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'collection-next');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
+    await page.locator('#cast-list [data-actor-id="person-1"]').waitFor();
+    assert.equal(await page.locator('#cast-prev').isVisible(), false);
+    assert.equal(await page.locator('#cast-next').isVisible(), false);
+    assert.equal(await page.locator('#cast-remaining').textContent(), '');
     await page.locator('#cast-list [data-actor-id="person-1"]').click();
     await page.waitForSelector('#actor-back', { state: 'visible' });
     await page.locator('#actor-back').click();
@@ -415,9 +494,10 @@ test('Entdecken zählt Filme über mehrere Seiten und behält den Fokus beim Sch
     await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
     await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test');
     await page.locator('#auth-password').fill('test'); await page.locator('#auth-submit').click();
-    await page.locator('[data-page="entdecken"]').click();
+    await page.locator('[data-page="filme"]').click();
     await page.locator('#genre-filter').click();
-    await page.keyboard.press('ArrowDown');
+    await page.locator('[data-genre-id="g2"]').waitFor();
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'genre-apply');
     await page.keyboard.press('ArrowLeft');

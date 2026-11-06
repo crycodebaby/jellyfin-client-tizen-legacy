@@ -1,10 +1,6 @@
 # TV-UX-Analyse vom 5. November 2026
 
-Diese Datei dokumentiert den damaligen Audit mit Beobachtungen und Vorschlägen. Für aktuelle Bedienwege gelten die [Fokus-Maps](TV_FOCUS_MAPS.md), für offene Arbeit [TASKS.md](../TASKS.md).
-
-Ausgangsaudit: 5. November 2026, App-Quellstand 0.1.41. Die Tabelle hält den damaligen Zustand fest. Den aktuellen Bedienstand beschreiben die [Fokus-Maps](TV_FOCUS_MAPS.md).
-
-In der lokalen Vorschau sind UX-01, UX-04, UX-05 und UX-11 umgesetzt. UX-02 ist in Entdecken mit Filmzahl und Buchstabenauswahl umgesetzt. UX-12 ist bei der Anzeige typischer technischer Titelendungen in „Zuletzt hinzugefügt“ abgedeckt. Fehlende oder falsche Zuordnungen in Jellyfin sowie die Geräteprüfung sind offen.
+Ausgangsaudit zum App-Quellstand 0.1.41. Die Beobachtungen und Vorschläge sind historisch. Den aktuellen Bedienstand beschreiben die [Fokus-Maps](TV_FOCUS_MAPS.md), die jüngste Prüfung steht im [TV-Abnahmeplan](TV_UX_ABNAHME.md). Offene Arbeit steht in [TASKS.md](../TASKS.md).
 
 ## Methode und Grenzen
 

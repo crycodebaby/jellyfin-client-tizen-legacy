@@ -6,7 +6,8 @@ Für aktuelle Funktionen gilt der [Projektkontext](PROJECT_CONTEXT.md). Änderun
 
 | Version | Web-Build | Installation und Start | Nutzerabnahme |
 | --- | --- | --- | --- |
-| 0.1.43 | 27 Laufzeitdateien geprüft, beide XML-Signaturen kryptografisch validiert | Apps2Samsung bestätigte Update und Start auf dem ersten TV | Gesehen-Status und Sammlungsvorschlag am TV noch abzunehmen |
+| 0.1.44 | 27 Laufzeitdateien stimmen mit dem Build überein. Autoren- und Distributor-Signatur kryptografisch validiert | Apps2Samsung bestätigte das Update und den Start auf dem 75-Zoll-Neo-QLED mit Tizen 9.0. Dasselbe Zertifikatspaar wie beim vorherigen Update | Filme, Genre und Besetzung am TV noch abzunehmen |
+| 0.1.43 | 27 Laufzeitdateien geprüft, beide XML-Signaturen kryptografisch validiert | Apps2Samsung bestätigte Update und Start auf dem Tizen-2.4-TV und auf dem 75-Zoll-Neo-QLED | Anmeldung am Neo QLED bestätigt. Gesehen-Status und Sammlungsvorschlag noch abzunehmen |
 | 0.1.42 | 27 Laufzeitdateien geprüft, Autoren- und Distributor-Signatur des WGT kryptografisch validiert | Apps2Samsung bestätigte Update und Start auf dem ersten TV | Neuer Bedienstand ausstehend |
 | 0.1.41 | Geprüft | Apps2Samsung bestätigte Installation und Start auf dem ersten TV | Fortsetzen nach Beenden und erneutem Öffnen bei einem Film bestätigt. Wiedergabeart nicht erfasst. |
 | 0.1.39 | Geprüft | Apps2Samsung meldete den Stand auf dem zweiten TV | Einzelne frühere Nutzerprüfungen bleiben in der Historie nachvollziehbar. |
@@ -39,7 +40,7 @@ Der Build vergleicht Dateiliste und SHA-256-Werte mit den vorgesehenen Laufzeitd
 ```powershell
 # Beispiel mit lokal vorhandener Apps2Samsung-CLI
 & $apps2SamsungCli tv $tvAddress
-& $apps2SamsungCli install $packagePath --tv $tvAddress --data-dir $privateSigningDirectory --launch
+& $apps2SamsungCli install $packagePath --tv $tvAddress --data-dir $privateSigningDirectory --keep --launch
 ```
 
 Die Eingabedatei der Apps2Samsung-CLI bleibt unverändert. Für ein separat aufbewahrtes signiertes WGT die signierte Kopie prüfen und privat ablegen. Das WGT kann Geräteinformationen enthalten. Den regulären Tizen-Paketierweg nur mit einem gültigen passenden Profil nutzen. Siehe [Samsung Certificate Manager](https://developer.samsung.com/smarttv/develop/getting-started/setting-up-sdk/creating-certificates.html) und [Samsung CLI](https://developer.samsung.com/smarttv/develop/getting-started/using-sdk/command-line-interface.html).

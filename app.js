@@ -15,7 +15,6 @@
     filme: { title: 'Filme', description: 'Deine Filmwelt an einem Ort.', heading: 'Filme entdecken' },
     serien: { title: 'Serien', description: 'Geschichten, die weitergehen.', heading: 'Serien entdecken' },
     sammlungen: { title: 'Sammlungen', description: 'Filmreihen und besondere Geschichten.', heading: 'Deine Sammlungen' },
-    entdecken: { title: 'Entdecken', description: 'Finde deinen nächsten Lieblingsfilm.', heading: 'Inspiration für dich' },
     suche: { title: 'Suche', description: 'Finde, wonach dir gerade ist.', heading: 'Ergebnisse' },
     merkliste: { title: 'Merkliste', description: 'Für später aufgehoben.', heading: 'Deine Auswahl' }
   };
@@ -53,7 +52,8 @@
   var detailRequest = null;
   var trailerRequest = null, trailerId = '', playerIsTrailer = false;
   var favoriteFilter = 'all';
-  var genreItems = [], genreRequest = null, genreRevision = 0;
+  var genreItems = [], genreRequest = null, genreRevision = 0, genreTotal = null, genreError = false;
+  var genrePageSize = 30, genreSelectionLimit = 20;
   var discoverSort = 'title', discoverStatus = 'all', discoverPeriod = 'all', discoverOptionsTrigger = null;
   var discoverChoices = {
     'sort-filter': [['title', 'Titel A–Z'], ['oldest', 'Älteste zuerst'], ['newest', 'Neueste zuerst'], ['added', 'Zuletzt hinzugefügt']],
@@ -61,6 +61,7 @@
     'period-filter': [['all', 'Alle Jahre'], ['classic', 'Vor 1970'], ['1970', '1970er'], ['1980', '1980er'], ['1990', '1990er'], ['2000', '2000er'], ['2010', '2010er'], ['2020', '2020er']]
   };
   var selectedGenres = [], draftGenres = [];
+  var filmBrowseFilters = null;
   var favoriteRequest = null;
   var detailRevision = 0;
   var detailClock = null;
@@ -69,6 +70,9 @@
   var favoriteListDirty = false;
   var castItems = [];
   var castStart = 0;
+  var castPageSize = 5;
+  var castFocus = null;
+  var castRestoreFocus = false;
   var peopleRequest = null;
   var peopleRevision = 0;
   var peopleTimer = null;
@@ -85,7 +89,7 @@
   var actorBrowseStart = 0, actorBrowseTotal = 0;
   var actorPageSize = 6, actorLastIndex = 0, actorLetter = '';
   var actorRankRequest = null, rankedActors = null;
-  var genreFocusIndex = 0;
+  var genreFocusIndex = 0, genreColumn = 0;
   var suggestedCollection = null;
   var suggestedActor = null;
   var collectionOrigin = null;
@@ -559,7 +563,18 @@
 
   function focusElement(element) {
     if (!element) { return; }
-    if (focused !== element) { removeClass(focused, 'is-focused'); }
+    if (focused !== element) {
+      removeClass(focused, 'is-focused');
+      castRestoreFocus = false;
+    }
+    if (modal === 'detail') {
+      var castName = null;
+      if (hasClass(element, 'cast-card')) {
+        castFocus = element;
+        castName = element.querySelector('.cast-name');
+      }
+      document.getElementById('cast-focused-name').textContent = castName && castName.scrollHeight > castName.clientHeight ? castName.textContent : '';
+    }
     focused = element;
     var homeLibrary = page === 'start' ? document.getElementById('home-library') : null;
     var homeOffset = homeLibrary ? homeScrollOffset(homeLibrary, element) : 0;
@@ -579,6 +594,18 @@
     return result;
   }
 
+  function nearestHorizontal(origin, targets) {
+    var bounds = origin.getBoundingClientRect();
+    var center = (bounds.left + bounds.right) / 2;
+    var nearest = null, distance = Infinity, i, gap;
+    for (i = 0; i < targets.length; i += 1) {
+      bounds = targets[i].getBoundingClientRect();
+      gap = Math.abs((bounds.left + bounds.right) / 2 - center);
+      if (gap < distance) { nearest = targets[i]; distance = gap; }
+    }
+    return nearest;
+  }
+
   function isDisplayed(element) {
     while (element && element !== document) {
       if (element.style && element.style.display === 'none') { return false; }
@@ -590,11 +617,11 @@
   function seriesEnabled() { return !!(window.SMAIRYS_DEVICE_DEFAULTS && window.SMAIRYS_DEVICE_DEFAULTS.enableSeries === true); }
 
   function isConnected() { return !!(jellyfin && jellyfin.isAuthenticated()); }
-  function isMoviePage() { return page === 'filme' || page === 'entdecken' || page === 'sammlungen' || page === 'merkliste' || (page === 'suche' && !!searchActorId); }
+  function isMoviePage() { return page === 'filme' || page === 'sammlungen' || page === 'merkliste' || (page === 'suche' && !!searchActorId); }
 
   function requestMoviePage(start, limit, callback) {
-    if (page === 'entdecken') { return jellyfin.filterMovies(start, limit, callback, { actorId: collectionActorId, genreIds: selectedGenres, filter: discoverStatus, sort: discoverSort, years: discoverYears() }); }
-    if ((page === 'filme' || (page === 'sammlungen' && collectionId)) && (selectedGenres.length || collectionActorId)) { return jellyfin.filterMovies(start, limit, callback, { parentId: page === 'sammlungen' ? collectionId : '', actorId: collectionActorId, genreIds: selectedGenres }); }
+    if (page === 'filme' && (collectionActorId || selectedGenres.length || discoverStatus !== 'all' || discoverSort !== 'title' || discoverPeriod !== 'all')) { return jellyfin.filterMovies(start, limit, callback, { actorId: collectionActorId, genreIds: selectedGenres, filter: discoverStatus, sort: discoverSort, years: discoverYears() }); }
+    if (page === 'sammlungen' && collectionId && (selectedGenres.length || collectionActorId)) { return jellyfin.filterMovies(start, limit, callback, { parentId: collectionId, actorId: collectionActorId, genreIds: selectedGenres }); }
     if (page === 'sammlungen') { return collectionId ? jellyfin.collectionMovies(collectionId, start, limit, callback) : jellyfin.collections(start, limit, callback); }
     if (page === 'merkliste') { return jellyfin.favorites(start, limit, callback, favoriteFilter); }
     if (page === 'suche' && searchActorId) { return jellyfin.actorMovies(searchActorId, start, limit, callback); }
@@ -638,7 +665,7 @@
     return document.querySelector('[data-page="' + navigationPage() + '"]');
   }
 
-  function navigationPage() { return page === 'suche' ? 'entdecken' : page; }
+  function navigationPage() { return page === 'suche' ? 'filme' : page; }
 
   function createCard(item, index, zone) {
     var card = document.createElement('button');
@@ -803,6 +830,7 @@
     var revision;
     var focusBefore = focused;
     var empty = document.getElementById('empty-state');
+    var retry = document.getElementById('movie-retry');
     var cached;
     var requestStart = Math.floor(start / moviePageSize) * moviePageSize;
     if (!isConnected() || movieRequest || (movieNeedsRefresh && !force)) { return; }
@@ -820,13 +848,18 @@
           sessionExpired();
           return;
         }
-        empty.style.display = 'block'; empty.textContent = 'Filme konnten nicht geladen werden. Erneut versuchen.';
+        empty.style.display = 'block'; empty.textContent = 'Filme konnten nicht geladen werden.';
+        if (page === 'filme' && !movieItems.length) { retry.style.display = 'inline-block'; }
         return;
       }
       if (!cached && (!validMoviePage(result, requestStart) || (start > 0 && start >= result.total) || (!force && movieItems.length && result.total !== movieTotal))) {
         moviePages = [];
         movieNeedsRefresh = true;
         empty.style.display = 'block'; empty.textContent = 'Die Filmliste hat sich geändert. Filme erneut öffnen.';
+        if (page === 'filme' && !movieItems.length) {
+          empty.textContent = 'Die Filmliste hat sich geändert.';
+          retry.style.display = 'inline-block';
+        }
         return;
       }
       if ((modal && movieItems.length) || (focused !== focusBefore && focused && focused.getAttribute('data-zone') === 'cards')) {
@@ -849,6 +882,8 @@
       empty.style.display = movieItems.length ? 'none' : 'block';
       empty.textContent = 'Keine Filme gefunden.';
       cards = activeCards();
+      if (focused === retry && !modal) { focusElement(cards[0] || document.getElementById('discover-search')); }
+      retry.style.display = 'none';
       if (collectionFocusPending && page === 'sammlungen' && collectionId) {
         collectionFocusPending = false;
         if (focused === currentNav() && cards.length) { focusElement(cards[0]); }
@@ -987,6 +1022,12 @@
       for (i = 0; i < cardNodes.length; i += 1) { searchCards.push(cardNodes[i]); }
     }
     actorOrigin = modal === 'detail' ? { page: page, movieId: activeMovieId, actorId: id, actorFilter: searchActorId, items: movieItems, pages: moviePages, start: movieStart, total: movieTotal, collectionId: collectionId, collectionName: collectionName, collectionOrigin: collectionOrigin, searchTerm: searchInput.value, searchMode: searchMode, peopleStart: peopleStart, peopleTotal: peopleTotal, searchCards: searchCards, homeRail: page === 'start' && returnFocus ? returnFocus.getAttribute('data-zone') : '' } : (page === 'start' ? { page: 'start', homeTip: true } : null);
+    if (actorOrigin && actorOrigin.movieId) {
+      actorOrigin.genres = selectedGenres.slice();
+      actorOrigin.actorIdFilter = collectionActorId;
+      actorOrigin.actorNameFilter = collectionActorName;
+      if (returnFocus && returnFocus === visibleCollectionNext()) { actorOrigin.nextMovie = collectionNext; }
+    }
     if (modal === 'detail') { closeDetail(); }
     if (page !== 'suche') { setPage('suche'); }
     abortPeople(); abortMovies();
@@ -1045,8 +1086,16 @@
       setPage(origin.page); abortMovies();
       searchActorId = origin.actorFilter; movieItems = origin.items; moviePages = origin.pages; movieStart = origin.start; movieTotal = origin.total; movieNeedsRefresh = false;
       collectionId = origin.collectionId; collectionName = origin.collectionName; collectionOrigin = origin.collectionOrigin;
+      selectedGenres = origin.genres; collectionActorId = origin.actorIdFilter; collectionActorName = origin.actorNameFilter;
       searchInput.value = origin.searchTerm; searchMode = origin.searchMode; peopleStart = origin.peopleStart; peopleTotal = origin.peopleTotal;
+      if (origin.nextMovie && origin.nextMovie.id === origin.movieId) {
+        collectionNextFor = collectionId;
+        showCollectionNext(origin.nextMovie);
+      }
       renderSection();
+      if (origin.nextMovie && visibleCollectionNext()) {
+        focusElement(visibleCollectionNext()); castRestoreId = origin.actorId; openMovie(origin.movieId); return;
+      }
       if (origin.searchCards) {
         abortPeople();
         var container = document.getElementById('section-cards');
@@ -1151,7 +1200,7 @@
       actorBrowseStart = start;
       actorBrowseTotal = data.total;
       actorPageButtons();
-      var order = rankedActors ? 'Meiste Filme · ' : (page === 'entdecken' ? 'Filmzahl nicht verfügbar · ' : '');
+      var order = rankedActors ? 'Meiste Filme · ' : (page === 'filme' ? 'Filmzahl nicht verfügbar · ' : '');
       status.textContent = data.items.length ? order + (start + 1) + '–' + (start + data.items.length) + ' von ' + data.total : 'Keine Schauspieler gefunden';
       renderActorPage(list, data.items, initial);
     }
@@ -1174,14 +1223,14 @@
   }
 
   function openCollectionActor() {
-    if (!isConnected() || modal || (page !== 'filme' && page !== 'entdecken' && !(page === 'sammlungen' && collectionId))) { return; }
+    if (!isConnected() || modal || (page !== 'filme' && !(page === 'sammlungen' && collectionId))) { return; }
     modal = 'collection-actor'; document.getElementById('collection-actor-modal').style.display = 'block';
     document.getElementById('collection-actor-search').value = '';
     document.getElementById('collection-actor-results').textContent = '';
     actorBrowseStart = 0; actorBrowseTotal = 0; actorLastIndex = 0; actorLetter = ''; rankedActors = null;
     actorPageButtons(); actorLetters();
     focusElement(document.getElementById('collection-actor-clear'));
-    if (page !== 'entdecken') { searchCollectionActors(0, true); return; }
+    if (page !== 'filme') { searchCollectionActors(0, true); return; }
     document.getElementById('collection-actor-status').textContent = 'Filmzahlen werden ermittelt …';
     actorRankRequest = jellyfin.rankedMovieActors(function (error, people) {
       actorRankRequest = null;
@@ -1199,27 +1248,97 @@
     renderSection(); focusElement(document.getElementById('collection-actor-filter')); loadMovies(0, false, true);
   }
 
-  function renderGenreOptions() {
-    var list = document.getElementById('genre-results'), i, button, selected;
-    list.textContent = '';
-    for (i = 0; i < genreItems.length; i += 1) {
-      button = document.createElement('button'); selected = draftGenres.indexOf(genreItems[i].id) >= 0;
-      button.type = 'button'; button.className = 'collection-actor-result' + (selected ? ' genre-selected' : '');
-      button.setAttribute('data-zone', 'genre-modal'); button.setAttribute('data-action', 'genre-toggle'); button.setAttribute('data-genre-id', genreItems[i].id);
-      button.setAttribute('aria-pressed', selected ? 'true' : 'false'); button.textContent = (selected ? '[x]  ' : '[ ]  ') + genreItems[i].name; list.appendChild(button);
+  var genreArt = [
+    [/^(action|actionfilm)$/, 'copper', 'M3 21h6l6-4m-5-7 4-1 3-4 5 1 3 3 4 1 1 4-3 2-13-2-4-2Zm5 4a2 2 0 1 0 4 1m5 1a2 2 0 1 0 4 0M3 7l6 1m-7 4 5 1'],
+    [/abenteuer|adventure/, 'sand', 'M3 26 12 13l4 5 6-9 8 17ZM22 9V3l7 2-7 2m-12 9 2 2 2-2'],
+    [/animation|zeichentrick/, 'blue', 'M5 8h15v16H5zM10 4h15v16m-4 5h6m-17-7 4-6 4 6z'],
+    [/doku|documentary/, 'sand', 'M5 9h21v16H5zM10 9l2-4h7l2 4m0 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z'],
+    [/kom.die|comedy/, 'copper', 'M5 12q11 4 22 0-2 13-11 13T5 12Zm4 1 1 5h12l1-5'],
+    [/drama/, 'sand', 'M5 6q11 4 22 0v10c0 8-6 12-11 13-5-1-11-5-11-13Zm5 8 3 1m6 0 3-1m-10 8q4-4 8 0'],
+    [/famil|family/, 'sand', 'M3 15 16 5l13 10m-4-2v14H7V13m6 14v-8h6v8'],
+    [/thriller/, 'copper', 'M4 18h6l3-9 5 15 3-6h7M6 6h20v21H6'],
+    [/krimi|crime/, 'blue', 'M6 17a10 10 0 0 1 20 0v4m-16-3a6 6 0 0 1 12 0l-1 7m-7-7a2 2 0 0 1 4 0c0 4-1 7-3 10m-5-7-2 4m16 1-1 2'],
+    [/science.fiction|sci.fi|scifi/, 'blue', 'M23 17a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-1-8c4-2 7-3 8-1 1 2-4 7-12 12-7 5-14 7-15 5-1-1 1-4 5-7M26 3v4m-2-2h4'],
+    [/horror/, 'copper', 'M12 5 5 23m14-19-8 23m16-21-8 22'],
+    [/fantasy/, 'blue', 'M5 27 21 11m2-8v8m-4-4h8m-16-3v6M8 7h6m9 14v6m-3-3h6'],
+    [/roman|liebe/, 'copper', 'M16 27 5 16C0 7 11 3 16 11 21 3 32 7 27 16Z'],
+    [/western/, 'sand', 'M16 27V7a3 3 0 0 1 6 0v7h3v-3a2 2 0 0 1 4 0v6a3 3 0 0 1-3 3h-4v7m-6-8h-5a3 3 0 0 1-3-3v-5a2 2 0 0 1 4 0v3h4M5 27h23'],
+    [/musik|music/, 'blue', 'M12 23V8l14-3v15m-14 3a4 3 0 1 1-8 0 4 3 0 0 1 8 0Zm14-3a4 3 0 1 1-8 0 4 3 0 0 1 8 0Z']
+  ];
+
+  function genreIcon(name) {
+    var ns = 'http://www.w3.org/2000/svg', icon = document.createElementNS(ns, 'svg');
+    var path = document.createElementNS(ns, 'path'), i, art = ['','neutral','M4 9h14l10 10-8 8L4 12Zm6 3h.1'];
+    for (i = 0; i < genreArt.length; i += 1) {
+      if (genreArt[i][0].test(name.toLowerCase())) { art = genreArt[i]; break; }
     }
+    icon.setAttribute('viewBox', '0 0 32 32'); icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('class', 'genre-icon genre-icon-' + art[1]);
+    path.setAttribute('d', art[2]); icon.appendChild(path);
+    return icon;
+  }
+
+  function updateGenreSelection(button) {
+    button.setAttribute('aria-pressed', draftGenres.indexOf(button.getAttribute('data-genre-id')) >= 0 ? 'true' : 'false');
+  }
+
+  function renderGenreOptions(start) {
+    var list = document.getElementById('genre-results'), i, button, name, check;
+    if (!start) { list.textContent = ''; }
+    for (i = start; i < genreItems.length; i += 1) {
+      button = document.createElement('button');
+      button.type = 'button'; button.className = 'genre-tile';
+      button.setAttribute('data-zone', 'genre-modal'); button.setAttribute('data-action', 'genre-toggle'); button.setAttribute('data-genre-id', genreItems[i].id);
+      name = document.createElement('span'); name.className = 'genre-name'; name.textContent = genreItems[i].name;
+      check = document.createElement('span'); check.className = 'genre-check'; check.setAttribute('aria-hidden', 'true');
+      button.appendChild(genreIcon(genreItems[i].name)); button.appendChild(name); button.appendChild(check);
+      updateGenreSelection(button); list.appendChild(button);
+    }
+  }
+
+  function renderGenreStatus() {
+    var count = draftGenres.length;
+    var name = focused && hasClass(focused, 'genre-tile') ? focused.querySelector('.genre-name') : null;
+    document.getElementById('genre-count').textContent = count === genreSelectionLimit ? count + ' ausgewählt · Maximum' :
+      (count ? count + ' ausgewählt' : 'Alle Genres');
+    document.getElementById('genre-status').textContent = genreRequest ? 'Genres werden geladen …' :
+      (genreError ? 'Genres konnten nicht geladen werden.' : (genreTotal === 0 ? 'Keine Genres verfügbar.' : ''));
+    document.getElementById('genre-focused-name').textContent = name && name.scrollHeight > name.clientHeight ? name.textContent : '';
+    document.getElementById('genre-retry').style.display = genreError ? 'block' : 'none';
+  }
+
+  function focusGenre(button) {
+    var list = document.getElementById('genre-results');
+    if (!button) { return; }
+    focusElement(button);
+    if (button.offsetTop < list.scrollTop + 4) { list.scrollTop = Math.max(0, button.offsetTop - 4); }
+    else if (button.offsetTop + button.offsetHeight + 4 > list.scrollTop + list.clientHeight) {
+      list.scrollTop = button.offsetTop + button.offsetHeight + 4 - list.clientHeight;
+    }
+    maybeLoadMoreGenres();
+  }
+
+  function maybeLoadMoreGenres() {
+    var list = document.getElementById('genre-results');
+    if (modal === 'genre-modal' && list.scrollTop + list.clientHeight + 180 >= list.scrollHeight && !genreError && genreItems.length < genreTotal) { loadGenres(genreItems.length); }
   }
   function genreLabel() {
     var i;
     if (!selectedGenres.length) { return 'Alle Genres'; }
     if (selectedGenres.length === 1) { for (i = 0; i < genreItems.length; i += 1) { if (genreItems[i].id === selectedGenres[0]) { return genreItems[i].name; } } }
-    return 'Genres: ' + selectedGenres.length;
+    return selectedGenres.length + ' Genres';
   }
   function openGenreFilter() {
-    if (!isConnected() || !genreItems.length || modal) { return; }
-    draftGenres = selectedGenres.slice(); modal = 'genre-modal'; document.getElementById('genre-modal').style.display = 'block'; renderGenreOptions();
-    genreFocusIndex = 0;
-    focusElement(document.querySelector('#genre-results button') || document.getElementById('genre-apply'));
+    var list = document.getElementById('genre-results'), first, selected;
+    if (!isConnected() || modal) { return; }
+    draftGenres = selectedGenres.slice(); modal = 'genre-modal'; document.getElementById('genre-modal').style.display = 'block';
+    renderGenreOptions(0); renderGenreStatus();
+    selected = list.querySelector('[aria-pressed="true"]');
+    first = selected || list.firstChild;
+    genreFocusIndex = Math.max(0, indexOfNode(list.children, first)); genreColumn = genreFocusIndex % 3;
+    list.scrollTop = 0;
+    if (first) { focusGenre(first); }
+    else { focusElement(document.getElementById(genreError ? 'genre-retry' : 'genre-close')); }
   }
   function closeGenreFilter() {
     document.getElementById('genre-modal').style.display = 'none'; if (modal === 'genre-modal') { modal = ''; }
@@ -1253,7 +1372,7 @@
   function openDiscoverOptions(trigger, selected) {
     var options = discoverChoices[trigger.id], list = document.getElementById('discover-options-list');
     var i, button, current, isSelected;
-    if (page !== 'entdecken' || modal || !isConnected()) { return; }
+    if (page !== 'filme' || modal || !isConnected()) { return; }
     discoverOptionsTrigger = trigger;
     document.getElementById('discover-options-title').textContent = trigger.getAttribute('data-caption');
     while (list.firstChild) { list.removeChild(list.firstChild); }
@@ -1305,10 +1424,17 @@
   function resetCollectionNext() {
     if (collectionNextRequest) { collectionNextRequest.abort(); collectionNextRequest = null; }
     collectionNextFor = '';
-    collectionNext = null;
+    showCollectionNext(null);
+  }
+
+  function showCollectionNext(movie) {
     var button = document.getElementById('collection-next');
-    button.style.display = 'none';
-    button.removeAttribute('data-movie-id');
+    collectionNext = movie;
+    button.style.display = movie ? 'inline-block' : 'none';
+    if (movie) {
+      button.textContent = 'Nächster ungesehener Film · ' + movie.title;
+      button.setAttribute('data-movie-id', movie.id);
+    } else { button.removeAttribute('data-movie-id'); }
   }
 
   function updateCollectionNext(force) {
@@ -1328,15 +1454,8 @@
       collectionNextRequest = null;
       if (error && error.type === 'unauthorized') { sessionExpired(); return; }
       if (error) { collectionNextFor = ''; return; }
-      collectionNext = result.items[0] || null;
-      button.style.display = collectionNext ? 'inline-block' : 'none';
-      if (collectionNext) {
-        button.textContent = 'Nächster ungesehener Film · ' + collectionNext.title;
-        button.setAttribute('data-movie-id', collectionNext.id);
-      } else {
-        button.removeAttribute('data-movie-id');
-        if (!modal && focused === button) { focusElement(activeCards()[0] || currentNav()); }
-      }
+      showCollectionNext(result.items[0] || null);
+      if (!collectionNext && !modal && focused === button) { focusElement(activeCards()[0] || currentNav()); }
     }, { parentId: id, filter: 'unplayed' });
     collectionNextRequest = pending;
   }
@@ -1346,19 +1465,36 @@
     return page === 'sammlungen' && collectionId && isDisplayed(button) ? button : null;
   }
 
+  function showFocusedFilterValue() {
+    var value = page === 'filme' && !modal && focused && focused.querySelector('.filter-value');
+    var text = value && value.scrollWidth > value.clientWidth ? value.textContent : '';
+    var readout = document.getElementById('focused-filter-value');
+    if (readout.textContent !== text) { readout.textContent = text; }
+  }
+
   function renderFilterValue(id, value, label, active) {
     var button = document.getElementById(id);
-    button.textContent = value;
-    if (page === 'entdecken') { button.setAttribute('aria-label', label + ': ' + value); }
-    else { button.removeAttribute('aria-label'); }
-    if (page === 'entdecken' && active) { addClass(button, 'has-value'); }
+    if (page === 'filme') {
+      var valueText = button.querySelector('.filter-value');
+      if (!valueText) {
+        valueText = document.createElement('span');
+        valueText.className = 'filter-value';
+        button.textContent = '';
+        button.appendChild(valueText);
+      }
+      valueText.textContent = value;
+      button.setAttribute('aria-label', label + ': ' + value);
+    } else {
+      button.textContent = value;
+      button.removeAttribute('aria-label');
+    }
+    if (page === 'filme' && active) { addClass(button, 'has-value'); }
     else { removeClass(button, 'has-value'); }
   }
 
   function renderGenreFilter() {
     var button = document.getElementById('genre-filter');
-    button.style.display = isConnected() && (page === 'entdecken' || (genreItems.length && (page === 'filme' || (page === 'sammlungen' && collectionId)))) ? 'inline-block' : 'none';
-    button.setAttribute('aria-disabled', genreItems.length ? 'false' : 'true');
+    button.style.display = isConnected() && (page === 'filme' || (page === 'sammlungen' && collectionId)) ? 'inline-block' : 'none';
     renderFilterValue('genre-filter', genreLabel(), 'Genre', selectedGenres.length);
   }
 
@@ -1366,7 +1502,8 @@
     var data = pages[page];
     var indexes = sectionIndexes();
     var empty = document.getElementById('empty-state');
-    var discover = page === 'entdecken';
+    document.getElementById('movie-retry').style.display = 'none';
+    var discover = page === 'filme';
     var searching = page === 'suche' && !searchActorId && !seriesContext;
     var filters = document.getElementById('library-filters');
     filters.style.display = 'block';
@@ -1375,32 +1512,34 @@
     document.getElementById('discover-heading').style.display = discover || searching ? 'block' : 'none';
     document.getElementById('page-title').textContent = page === 'sammlungen' && collectionId ? collectionName : data.title;
     document.getElementById('actor-back').style.display = page === 'suche' && (searchActorId || seriesContext) ? 'inline-block' : 'none';
-    document.getElementById('actor-back').textContent = seriesContext ? (seriesContext.seasonId ? 'Zurück zu Staffeln' : 'Zurück zur Suche') : 'Zurück zur Suche';
+    document.getElementById('actor-back').textContent = seriesContext && seriesContext.seasonId ? 'Zurück zu Staffeln' :
+      (searchActorId && actorOrigin ? (actorOrigin.movieId ? 'Zurück zum Film' : 'Zurück zu Start') : 'Zurück zur Suche');
     document.getElementById('page-description').textContent = page === 'filme' ? '' : data.description;
     document.getElementById('section-title').textContent = page === 'filme' ? '' : data.heading;
-    sectionView.className = isConnected() && isMoviePage() ? 'section-view is-movies' + (page === 'merkliste' || page === 'entdecken' || page === 'filme' || (page === 'sammlungen' && collectionId) ? ' has-filter' : '') : (page === 'entdecken' ? 'section-view is-discover' : 'section-view');
+    sectionView.className = isConnected() && isMoviePage() ? 'section-view is-movies' + (page === 'merkliste' || page === 'filme' || (page === 'sammlungen' && collectionId) ? ' has-filter' : '') : (page === 'filme' ? 'section-view is-discover' : 'section-view');
     if (page === 'sammlungen' && collectionId) { sectionView.className += ' is-collection-page'; }
     if (discover && isConnected()) { sectionView.className += ' is-discovery-browse'; }
     if (searching) { sectionView.className += ' is-discovery-search'; }
     updateCollectionNext(false);
     document.getElementById('person-hero').style.display = page === 'suche' && searchActorId ? 'block' : 'none';
     if (page === 'suche' && searchActorId) { sectionView.className += ' is-person-page'; }
-    document.getElementById('favorites-filter').style.display = isConnected() && (page === 'merkliste' || page === 'entdecken') ? 'inline-block' : 'none';
+    document.getElementById('favorites-filter').style.display = isConnected() && (page === 'merkliste' || page === 'filme') ? 'inline-block' : 'none';
     renderFilterValue('favorites-filter', discover ? discoverChoiceLabel('favorites-filter', discoverStatus) : (favoriteFilter === 'unplayed' ? 'Nicht als gesehen markiert' : (favoriteFilter === 'played' ? 'Gesehen' : 'Alle Filme')), 'Status', discoverStatus !== 'all');
     renderGenreFilter();
-    document.getElementById('sort-filter').style.display = isConnected() && page === 'entdecken' ? 'inline-block' : 'none';
+    document.getElementById('sort-filter').style.display = isConnected() && page === 'filme' ? 'inline-block' : 'none';
     renderFilterValue('sort-filter', discoverChoiceLabel('sort-filter', discoverSort), 'Sortierung', discoverSort !== 'title');
     document.getElementById('period-filter').style.display = isConnected() && discover ? 'inline-block' : 'none';
     renderFilterValue('period-filter', discoverChoiceLabel('period-filter', discoverPeriod), 'Zeitraum', discoverPeriod !== 'all');
-    document.getElementById('collection-actor-filter').style.display = isConnected() && (page === 'filme' || page === 'entdecken' || (page === 'sammlungen' && collectionId)) ? 'inline-block' : 'none';
+    document.getElementById('collection-actor-filter').style.display = isConnected() && (page === 'filme' || (page === 'sammlungen' && collectionId)) ? 'inline-block' : 'none';
     renderFilterValue('collection-actor-filter', (discover ? '' : 'Schauspieler: ') + (collectionActorName || 'Alle'), 'Schauspieler', collectionActorId);
-    document.getElementById('filter-reset').style.display = isConnected() && (page === 'filme' || discover || (page === 'sammlungen' && collectionId)) && (selectedGenres.length || collectionActorId || (discover && (discoverStatus !== 'all' || discoverSort !== 'title' || discoverPeriod !== 'all'))) ? 'inline-block' : 'none';
+    document.getElementById('filter-reset').style.display = isConnected() && (discover || (page === 'sammlungen' && collectionId)) && (selectedGenres.length || collectionActorId || (discover && (discoverStatus !== 'all' || discoverSort !== 'title' || discoverPeriod !== 'all'))) ? 'inline-block' : 'none';
+    showFocusedFilterValue();
     document.getElementById('search-wrap').style.display = searching ? 'block' : 'none';
     document.getElementById('search-mode').style.display = isConnected() && searching ? 'inline-block' : 'none';
     document.getElementById('series-search').style.display = seriesEnabled() && isConnected() && searching ? 'inline-block' : 'none';
     document.getElementById('search-mode').textContent = searchMode === 'people' ? 'Schauspieler' : 'Filme';
     document.getElementById('series-search').setAttribute('aria-pressed', searchMode === 'series' ? 'true' : 'false');
-    document.getElementById('people-section').style.display = page === 'entdecken' ? 'block' : 'none';
+    document.getElementById('people-section').style.display = page === 'filme' ? 'block' : 'none';
     if (isConnected()) {
       document.getElementById('people-section').style.display = 'none';
       if (page === 'suche' && seriesContext) {
@@ -1430,7 +1569,7 @@
     document.getElementById('section-cards').className = 'cards';
     document.getElementById('section-cards').setAttribute('aria-label', 'Beispieltitel');
     renderCards(document.getElementById('section-cards'), indexes);
-    if (page === 'entdecken') { renderCards(document.getElementById('people-cards'), [6, 7], 'people'); }
+    if (page === 'filme') { renderCards(document.getElementById('people-cards'), [6, 7], 'people'); }
     empty.style.display = indexes.length ? 'none' : 'block';
     empty.textContent = page === 'merkliste' ? 'Noch keine Beispieltitel gemerkt.' : 'Keine Beispieltitel gefunden.';
   }
@@ -1443,20 +1582,36 @@
     }
   }
 
-  function loadGenres() {
-    var revision = ++genreRevision;
-    if (genreRequest) { genreRequest.abort(); genreRequest = null; }
-    genreItems = [];
-    if (!jellyfin || typeof jellyfin.genres !== 'function') { return; }
-    genreRequest = jellyfin.genres(function (error, result) {
-      if (revision !== genreRevision || (page !== 'filme' && page !== 'entdecken' && page !== 'sammlungen')) { return; }
+  function loadGenres(start) {
+    var revision = genreRevision;
+    if (genreRequest || !jellyfin || typeof jellyfin.genres !== 'function') { return; }
+    genreRequest = jellyfin.genres(start, genrePageSize, function (error, result) {
+      var seen = {}, i, retry = document.getElementById('genre-retry'), list = document.getElementById('genre-results');
+      if (revision !== genreRevision || (page !== 'filme' && page !== 'sammlungen')) { return; }
       genreRequest = null;
       if (error && error.type === 'unauthorized') { sessionExpired(); return; }
-      if (!error && result && result.items) {
-        genreItems = result.items;
+      genreError = !!(error || !result || result.total < start + result.items.length || (!result.items.length && result.total > start));
+      if (!genreError) {
+        for (i = 0; i < genreItems.length; i += 1) { seen['g:' + genreItems[i].id] = true; }
+        for (i = 0; i < result.items.length; i += 1) {
+          if (seen['g:' + result.items[i].id]) { genreError = true; break; }
+          seen['g:' + result.items[i].id] = true;
+        }
+      }
+      if (!genreError) {
+        genreItems = genreItems.concat(result.items); genreTotal = result.total;
         renderGenreFilter();
       }
+      if (modal === 'genre-modal') {
+        if (!genreError) { renderGenreOptions(start); }
+        renderGenreStatus();
+        if (!genreError && focused === retry) {
+          if (list.firstChild) { focusGenre(list.children[genreFocusIndex] || list.firstChild); }
+          else { focusElement(document.getElementById('genre-close')); }
+        }
+      }
     });
+    if (modal === 'genre-modal') { renderGenreStatus(); }
   }
 
   function homeCards(rail) {
@@ -1680,14 +1835,15 @@
   }
 
   function openDiscoverSearch() {
-    discoverSearchOrigin = { genres: selectedGenres.slice(), actorId: collectionActorId, actorName: collectionActorName };
+    discoverSearchOrigin = { genres: selectedGenres.slice(), actorId: collectionActorId, actorName: collectionActorName,
+      items: movieItems, pages: moviePages, start: movieStart, total: movieTotal };
     searchMode = 'movies'; peopleStart = 0; peopleTotal = 0;
     setPage('suche');
     focusElement(searchInput);
   }
 
   function closeDiscoverSearch() {
-    setPage('entdecken', discoverSearchOrigin);
+    setPage('filme', discoverSearchOrigin);
     focusElement(document.getElementById('discover-search'));
   }
 
@@ -1698,6 +1854,9 @@
     var indicator = document.getElementById('nav-indicator');
     var i;
     if (nextPage === page) { focusElement(currentNav()); if (isConnected() && isMoviePage()) { abortMovies(); loadMovies(0, false, true); if (collectionId) { updateCollectionNext(true); } } else if (isConnected() && page === 'start') { loadHome(); } return; }
+    if (page === 'filme' && isConnected()) {
+      filmBrowseFilters = { genres: selectedGenres.slice(), actorId: collectionActorId, actorName: collectionActorName };
+    }
     if (request) { cancelRequest('Verbindung abgebrochen.'); }
     if (nextPage !== 'suche') { discoverSearchOrigin = null; }
     if (page === 'suche' && searchActorId && nextPage !== 'suche') { actorOrigin = null; }
@@ -1711,12 +1870,19 @@
     document.getElementById('actor-back').style.display = 'none';
     page = nextPage;
     selectedGenres = []; draftGenres = []; collectionActorId = ''; collectionActorName = '';
-    if (page === 'entdecken' && discoverFilters) {
-      selectedGenres = discoverFilters.genres;
-      collectionActorId = discoverFilters.actorId;
-      collectionActorName = discoverFilters.actorName;
+    if (page === 'filme') {
+      var filters = discoverFilters || filmBrowseFilters;
+      if (filters) {
+        selectedGenres = filters.genres.slice();
+        collectionActorId = filters.actorId;
+        collectionActorName = filters.actorName;
+      }
+      if (discoverFilters) {
+        movieItems = discoverFilters.items; moviePages = discoverFilters.pages;
+        movieStart = discoverFilters.start; movieTotal = discoverFilters.total;
+      }
     }
-    if ((page === 'filme' || page === 'entdecken' || page === 'sammlungen') && isConnected()) { loadGenres(); }
+    if ((page === 'filme' || page === 'sammlungen') && isConnected() && genreTotal === null && !genreError) { loadGenres(0); }
     searchInput.value = '';
     for (i = 0; i < nav.length; i += 1) {
       removeClass(nav[i], 'is-active');
@@ -1908,7 +2074,11 @@
   }
 
   function endSession(keepProfile) {
+    genreRevision += 1;
+    if (genreRequest) { genreRequest.abort(); genreRequest = null; }
+    genreItems = []; genreTotal = null; genreError = false;
     cancelProfileSwitch();
+    filmBrowseFilters = null;
     resetDiscoverOptions();
     if(clipCreateRequest){clipCreateRequest.abort();clipCreateRequest=null;}if(clipRequest){clipRequest.abort();clipRequest=null;}
     if(clipJobTimer!==null){window.clearTimeout(clipJobTimer);clipJobTimer=null;}if(clipJobRequest){clipJobRequest.abort();clipJobRequest=null;}clipJobItem='';clipJobId='';
@@ -2194,18 +2364,27 @@
 
   function renderCast() {
     var list = document.getElementById('cast-list');
+    var end = Math.min(castItems.length, castStart + castPageSize);
+    var remaining = castItems.length - end;
     var i, person, button, portrait, image, name;
+    castFocus = null;
     while (list.firstChild) { list.removeChild(list.firstChild); }
-    for (i = castStart; i < Math.min(castItems.length, castStart + 5); i += 1) {
+    for (i = castStart; i < end; i += 1) {
       person = castItems[i]; button = document.createElement('button'); button.type = 'button'; button.className = 'cast-card';
       button.setAttribute('data-zone', 'detail'); button.setAttribute('data-action', 'actor-select'); button.setAttribute('data-actor-id', person.id); button.setAttribute('data-actor-name', person.name);
       portrait = document.createElement('span'); portrait.className = 'cast-portrait';
-      image = document.createElement('img'); image.alt = ''; if (person.imageUrl) { image.src = person.imageUrl; } else { image.style.visibility = 'hidden'; }
-      image.onerror = function () { this.style.visibility = 'hidden'; }; portrait.appendChild(image);
+      if (person.imageUrl) {
+        addClass(portrait, 'has-image');
+        image = document.createElement('img'); image.alt = '';
+        image.onerror = function () { this.style.display = 'none'; removeClass(this.parentNode, 'has-image'); };
+        portrait.appendChild(image); image.src = person.imageUrl;
+      }
       name = document.createElement('span'); name.className = 'cast-name'; name.textContent = person.name;
       button.appendChild(portrait); button.appendChild(name); list.appendChild(button);
     }
-    document.getElementById('cast-status').textContent = castItems.length > 5 ? '‹  ' + (castStart + 1) + '–' + Math.min(castStart + 5, castItems.length) + ' von ' + castItems.length + '  ›   ·   Mit ← → blättern' : (castItems.length ? '' : 'Keine Besetzung verfügbar.');
+    document.getElementById('cast-prev').hidden = castStart === 0;
+    document.getElementById('cast-next').hidden = remaining === 0;
+    document.getElementById('cast-remaining').textContent = remaining ? 'Noch ' + remaining : '';
   }
 
   function toggleFavorite() {
@@ -2268,12 +2447,13 @@
     document.getElementById('save-button').style.display = 'inline-block';
     document.getElementById('save-button').setAttribute('aria-disabled', 'true'); setFavoriteButton();
     document.querySelector('.detail-cast').style.display = 'block';
-    document.getElementById('cast-list').innerHTML = '';
+    renderCast();
     document.getElementById('cast-status').textContent = 'Besetzung wird geladen …';
     document.getElementById('detail-modal').style.display = 'block';
     updateDetailScroll();
     addClass(document.querySelector('.detail-panel'), 'is-opening');
     focusElement(document.getElementById('play-button'));
+    castRestoreFocus = !!castRestoreId;
     if (jellyfin && typeof jellyfin.localTrailers === 'function') {
       var trailerRevision = detailRevision;
       trailerRequest = jellyfin.localTrailers(id, function (error, trailers) {
@@ -2285,25 +2465,31 @@
     if (jellyfin && typeof jellyfin.movieDetails === 'function') {
       var revision = detailRevision;
       detailRequest = jellyfin.movieDetails(id, function (error, detail) {
+        var i, restoreIndex = -1;
         if (revision !== detailRevision || (modal !== 'detail' && modal !== 'player') || activeMovieId !== id) { return; }
         detailRequest = null;
         if (error && error.type === 'unauthorized') { sessionExpired(); return; }
-        if (error || !detail) { document.getElementById('cast-status').textContent = 'Details nicht verfügbar. Bitte Film erneut öffnen.'; return; }
+        if (error || !detail) {
+          castRestoreId = ''; castRestoreFocus = false;
+          document.getElementById('cast-status').textContent = 'Details nicht verfügbar. Bitte Film erneut öffnen.'; return;
+        }
         document.getElementById('detail-description').textContent = detail.description || item.description || 'Keine Beschreibung verfügbar.';
         detailClockItem = detail; detailMetadata(detail);
         setDetailImages(detail.imageUrl || item.imageUrl || '', detail.backdropUrl || item.backdropUrl || '');
         detailFavorite = detail.isFavorite; setFavoriteButton(); document.getElementById('save-button').setAttribute('aria-disabled', 'false');
         castItems = detail.people || [];
         if (castRestoreId) {
-          var i;
-          for (i = 0; i < castItems.length; i += 1) { if (castItems[i].id === castRestoreId) { castStart = Math.floor(i / 5) * 5; break; } }
+          for (i = 0; i < castItems.length; i += 1) {
+            if (castItems[i].id === castRestoreId) { restoreIndex = i; castStart = Math.floor(i / castPageSize) * castPageSize; break; }
+          }
         }
         renderCast(); updateDetailScroll();
-        if (castRestoreId && modal === 'detail' && focused === document.getElementById('play-button')) {
-          var castNodes = document.querySelectorAll('#cast-list [data-zone="detail"]');
-          for (var j = 0; j < castNodes.length; j += 1) { if (castNodes[j].getAttribute('data-actor-id') === castRestoreId) { focusElement(castNodes[j]); break; } }
+        document.getElementById('cast-status').textContent = castItems.length ? '' : 'Keine Besetzung verfügbar.';
+        if (restoreIndex >= 0) {
+          castFocus = document.getElementById('cast-list').children[restoreIndex - castStart];
+          if (castRestoreFocus && modal === 'detail' && focused === document.getElementById('play-button')) { focusElement(castFocus); }
         }
-        castRestoreId = '';
+        castRestoreId = ''; castRestoreFocus = false;
       });
     } else { document.getElementById('cast-status').textContent = 'Besetzung nicht verfügbar.'; }
   }
@@ -2873,7 +3059,7 @@
     else if (action === 'login-server') { if (loginBusy) { return; } document.getElementById('login-server-input').value = serverInput.value; document.getElementById('login-server-box').style.display = 'block'; focusElement(document.getElementById('login-server-input')); }
     else if (action === 'login-server-save') { saveLoginServer(); }
     else if (action === 'login-qr-retry') { startLoginQuick(); }
-    else if (targetPage === 'entdecken' && page === 'suche' && !searchActorId && !seriesContext) { closeDiscoverSearch(); }
+    else if (targetPage === 'filme' && page === 'suche' && !searchActorId && !seriesContext) { closeDiscoverSearch(); }
     else if (targetPage) { setPage(targetPage); }
     else if (action === 'connection') { openConnection(); }
     else if (action === 'close-connection') { closeConnection(); }
@@ -2937,7 +3123,7 @@
     else if (action === 'sort-filter') { openDiscoverOptions(element, discoverSort); }
     else if (action === 'period-filter') { openDiscoverOptions(element, discoverPeriod); }
     else if (action === 'favorites-filter') {
-      if (page === 'entdecken') { openDiscoverOptions(element, discoverStatus); }
+      if (page === 'filme') { openDiscoverOptions(element, discoverStatus); }
       else {
         favoriteFilter = favoriteFilter === 'all' ? 'unplayed' : (favoriteFilter === 'unplayed' ? 'played' : 'all');
         refreshFilteredMovies(element);
@@ -2953,16 +3139,28 @@
       closeDiscoverOptions();
       if (changed) { refreshFilteredMovies(trigger); }
     }
-    else if (action === 'genre-toggle') { var genreId = element.getAttribute('data-genre-id'), genreAt = draftGenres.indexOf(genreId); if (genreAt >= 0) { draftGenres.splice(genreAt, 1); } else if (draftGenres.length < 20) { draftGenres.push(genreId); } var genrePosition = indexOfNode(document.querySelectorAll('#genre-results button'), element); renderGenreOptions(); focusElement(document.querySelectorAll('#genre-results button')[genrePosition]); }
-    else if (action === 'genre-clear') { draftGenres = []; renderGenreOptions(); focusElement(element); }
+    else if (action === 'genre-toggle') {
+      var genreId = element.getAttribute('data-genre-id'), genreAt = draftGenres.indexOf(genreId);
+      if (genreAt >= 0) { draftGenres.splice(genreAt, 1); }
+      else if (draftGenres.length < genreSelectionLimit) { draftGenres.push(genreId); }
+      updateGenreSelection(element); renderGenreStatus();
+    }
+    else if (action === 'genre-clear') {
+      var genreTiles = document.getElementById('genre-results').children, tileIndex;
+      draftGenres = [];
+      for (tileIndex = 0; tileIndex < genreTiles.length; tileIndex += 1) { updateGenreSelection(genreTiles[tileIndex]); }
+      renderGenreStatus();
+    }
+    else if (action === 'genre-retry') { loadGenres(genreItems.length); }
     else if (action === 'genre-close') { closeGenreFilter(); }
     else if (action === 'genre-apply') { selectedGenres = draftGenres.slice(); closeGenreFilter(); refreshFilteredMovies(document.getElementById('genre-filter')); }
     else if (action === 'filter-reset') {
       selectedGenres = []; collectionActorId = ''; collectionActorName = '';
-      if (page === 'entdecken') { resetDiscoverOptions(); }
-      refreshFilteredMovies(document.getElementById(page === 'entdecken' ? 'favorites-filter' : (genreItems.length ? 'genre-filter' : 'collection-actor-filter')));
+      if (page === 'filme') { resetDiscoverOptions(); }
+      refreshFilteredMovies(document.getElementById(page === 'filme' ? 'favorites-filter' : (genreItems.length ? 'genre-filter' : 'collection-actor-filter')));
     }
     else if (action === 'discover-search') { openDiscoverSearch(); }
+    else if (action === 'movie-retry') { loadMovies(0, false, true); }
     else if (action === 'discover-search-close') { closeDiscoverSearch(); }
     else if (action === 'search-mode' || action === 'series-search') { if (action === 'series-search' && !seriesEnabled()) { return; } searchMode = action === 'series-search' ? 'series' : (searchMode === 'movies' ? 'people' : 'movies'); peopleStart = 0; peopleTotal = 0; renderSection(); focusElement(element); }
     else if (action === 'series-open') { seriesContext = { seriesId: element.getAttribute('data-series-id'), seriesName: element.getAttribute('data-series-name'), seasonId: '', seasonName: '', seasonStart: 0 }; abortPeople(); renderSection(); loadSeriesChildren(0, false); }
@@ -3086,13 +3284,22 @@
       if (modal === 'genre-modal') {
         var genres = document.querySelectorAll('#genre-results button');
         var genreIndex = indexOfNode(genres, focused);
-        var genreActions = document.querySelectorAll('#genre-actions button');
+        var genreActions = Array.prototype.filter.call(document.querySelectorAll('#genre-actions button'), isDisplayed);
         var genreActionIndex = indexOfNode(genreActions, focused);
         if (genreIndex >= 0) {
-          if (key === 39) { genreFocusIndex = genreIndex; focusElement(genreActions[0]); }
-          else if (key === 38 || key === 40) { focusElement(genres[Math.max(0, Math.min(genres.length - 1, genreIndex + (key === 40 ? 1 : -1)))]); }
+          var col = genreIndex % 3, row = genreIndex - col;
+          if (key === 39 && (col === 2 || genreIndex === genres.length - 1)) { genreFocusIndex = genreIndex; focusElement(genreActions[0]); }
+          else if ((key === 37 && col > 0) || key === 39) {
+            var adjacent = genreIndex + (key === 39 ? 1 : -1);
+            genreColumn = adjacent % 3;
+            focusGenre(genres[adjacent]);
+          } else if ((key === 38 && row > 0) || (key === 40 && row + 3 < genres.length)) {
+            focusGenre(genres[Math.min(genres.length - 1, row + (key === 40 ? 3 : -3) + genreColumn)]);
+          } else if (key === 40 && genreError && genreItems.length < genreTotal) {
+            genreFocusIndex = genreIndex; focusElement(document.getElementById('genre-retry'));
+          }
         } else if (genreActionIndex >= 0) {
-          if (key === 37) { focusElement(genres[genreFocusIndex] || genres[0]); }
+          if (key === 37) { focusGenre(genres[genreFocusIndex] || genres[0]); }
           else if (key === 38 || key === 40) { focusElement(genreActions[Math.max(0, Math.min(genreActions.length - 1, genreActionIndex + (key === 40 ? 1 : -1)))]); }
         }
         return true;
@@ -3168,17 +3375,27 @@
         return true;
       }
       if (focused && focused.tagName === 'INPUT' && (key === 37 || key === 39)) { return false; }
-      if (modal === 'detail' && isConnected()) {
+      if (modal === 'detail' && isConnected() && document.getElementById('cast-list').offsetWidth) {
         var castNodes = document.querySelectorAll('#cast-list [data-zone="detail"]');
         var castIndex = indexOfNode(castNodes, focused);
         if (castIndex >= 0) {
           if (key === 38) { focusElement(document.getElementById('play-button')); return true; }
-          if (key === 37 && castIndex === 0 && castItems.length > 1) { castStart = castStart > 0 ? castStart - 5 : Math.floor((castItems.length - 1) / 5) * 5; renderCast(); castNodes = document.querySelectorAll('#cast-list [data-zone="detail"]'); focusElement(castNodes[castNodes.length - 1]); return true; }
-          if (key === 39 && castIndex === castNodes.length - 1 && castItems.length > 1) { castStart = castStart + 5 < castItems.length ? castStart + 5 : 0; renderCast(); focusElement(document.querySelector('#cast-list [data-zone="detail"]')); return true; }
-          if (key === 37 || key === 39) { focusElement(castNodes[Math.max(0, Math.min(castNodes.length - 1, castIndex + (key === 39 ? 1 : -1)))]); return true; }
+          if (key === 37 && castIndex === 0 && castStart > 0) {
+            castStart -= castPageSize;
+            renderCast();
+            castNodes = document.querySelectorAll('#cast-list [data-zone="detail"]');
+            focusElement(castNodes[castNodes.length - 1]);
+          } else if (key === 39 && castIndex === castNodes.length - 1 && castStart + castPageSize < castItems.length) {
+            castStart += castPageSize;
+            renderCast();
+            focusElement(document.querySelector('#cast-list [data-zone="detail"]'));
+          } else if (key === 37 || key === 39) {
+            var adjacentCast = castNodes[castIndex + (key === 39 ? 1 : -1)];
+            if (adjacentCast) { focusElement(adjacentCast); }
+          }
           return true;
         }
-        if (key === 40 && castNodes.length) { focusElement(castNodes[0]); return true; }
+        if (key === 40) { focusElement(castFocus || castNodes[0]); return true; }
       }
       if (modal === 'detail' && !isConnected() && (key === 38 || key === 40)) {
         var text = document.getElementById('detail-text-scroll');
@@ -3195,7 +3412,7 @@
       if (key === 38 && focused && focused.getAttribute('data-page') === 'start') { focusElement(document.getElementById('profile-button')); }
       else if (key === 38) { moveWithin('nav', -1); }
       else if (key === 40) { moveWithin('nav', 1); }
-      else if (key === 39 && page === 'entdecken') { focusElement(document.getElementById('discover-search')); }
+      else if (key === 39 && page === 'filme') { focusElement(document.getElementById('discover-search')); }
       else if (key === 39) { focusElement(page === 'start' ? (isConnected() ? firstHomeCard() : nodesForZone('hero')[0]) : (seriesContext ? (activeCards()[0] || document.getElementById('actor-back')) : (page === 'suche' && !searchActorId ? searchInput : (page === 'merkliste' && isConnected() ? document.getElementById('favorites-filter') : (activeCards()[0] || (page === 'sammlungen' && collectionId && isConnected() ? document.getElementById('collection-actor-filter') : document.getElementById('profile-button'))))))); }
     } else if (zone === 'profile') {
       if (key === 37) { var topFilters = nodesForZone('favorites-filter'); focusElement(focused.id === 'profile-button' && topFilters.length ? topFilters[topFilters.length - 1] : (focused.id === 'profile-button' && (searchActorId || seriesContext) ? document.getElementById('actor-back') : currentNav())); }
@@ -3241,9 +3458,10 @@
         else { focusElement(cards[Math.min(index + 1, cards.length - 1)]); }
       }
       else if (key === 38 && isConnected() && isMoviePage() && movieStart > 0 && !movieNeedsRefresh) { loadMovies(Math.max(0, movieStart - 5), index); }
+      else if (key === 38 && page === 'filme') { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
       else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (seriesContext ? document.getElementById('actor-back') : (page === 'suche' && !searchActorId ? searchInput : (searchActorId ? document.getElementById('actor-back') : (cardFilters.length ? cardFilters[0] : document.getElementById('profile-button'))))))); }
       else if (key === 40 && isConnected() && isMoviePage() && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, index); }
-      else if (key === 40 && page === 'entdecken') { focusElement(nodesForZone('people')[0]); }
+      else if (key === 40 && page === 'filme') { focusElement(nodesForZone('people')[0]); }
     } else if (zone === 'people') {
       if (key === 37 && indexOfNode(nodesForZone('people'), focused) === 0) { focusElement(currentNav()); }
       else if (key === 37) { moveWithin('people', -1); }
@@ -3263,13 +3481,20 @@
       if (key === 37) { focusElement(currentNav()); }
       else if (key === 38) { focusElement(nodesForZone('favorites-filter')[0] || document.getElementById('profile-button')); }
       else if (key === 40) { focusElement(activeCards()[0] || currentNav()); }
+    } else if (zone === 'movie-retry') {
+      if (key === 38) { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
+      else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'favorites-filter') {
       if (key === 37 && indexOfNode(nodesForZone('favorites-filter'), focused) === 0) { focusElement(currentNav()); }
       else if (key === 37) { moveWithin('favorites-filter', -1); }
       else if (key === 39 && indexOfNode(nodesForZone('favorites-filter'), focused) === nodesForZone('favorites-filter').length - 1) { focusElement(document.getElementById('profile-button')); }
       else if (key === 39) { moveWithin('favorites-filter', 1); }
       else if (key === 38) { focusElement(document.getElementById('profile-button')); }
-      else if (key === 40) { focusElement(visibleCollectionNext() || activeCards()[0] || currentNav()); }
+      else if (key === 40) {
+        var movieRetry = document.getElementById('movie-retry');
+        if (page === 'filme') { focusElement(isDisplayed(movieRetry) ? movieRetry : nearestHorizontal(focused, activeCards())); }
+        else { focusElement(visibleCollectionNext() || activeCards()[0] || currentNav()); }
+      }
     } else if (zone === 'search-mode') {
       if (key === 37 && indexOfNode(nodesForZone('search-mode'), focused) === 0) { focusElement(searchInput); }
       else if (key === 37) { moveWithin('search-mode', -1); }
@@ -3285,6 +3510,8 @@
       if (focused !== event.target) { removeClass(focused, 'is-focused'); }
       focused = event.target;
       addClass(focused, 'is-focused');
+      showFocusedFilterValue();
+      if (modal === 'genre-modal') { renderGenreStatus(); }
     }
   }, true);
 
@@ -3362,6 +3589,7 @@
     } else if (key === 13) {
       if (event.target && event.target.tagName === 'INPUT') { return; }
       event.preventDefault();
+      if (pressed && (modal === 'genre-modal' || pressed.getAttribute('data-zone') === 'genre-modal')) { return; }
       clearPressed();
       pressed = focused;
       addClass(pressed, 'is-pressed');
@@ -3407,6 +3635,7 @@
       } catch (error) {}
     }
   });
+  document.getElementById('genre-results').onscroll = maybeLoadMoreGenres;
   searchInput.oninput = function () { if (page === 'suche') { if (isConnected() && !searchActorId) { peopleStart = 0; peopleTotal = 0; searchPeople(); } else if (!isConnected()) { renderSection(); } } };
   document.getElementById('auth-user').oninput = function () { fillSavedPassword(); };
   document.getElementById('collection-actor-search').oninput = function () { searchCollectionActors(0, false, true); };

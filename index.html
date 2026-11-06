@@ -47,7 +47,6 @@
         <button class="nav-item is-active" type="button" data-page="start" data-zone="nav" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Start</span></button>
         <button class="nav-item" type="button" data-page="filme" data-zone="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg><span>Filme</span></button>
         <button class="nav-item" type="button" data-page="sammlungen" data-zone="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="14" height="15" rx="2"/><path d="M3 17V4a1 1 0 0 1 1-1h12"/></svg><span>Sammlungen</span></button>
-        <button class="nav-item" type="button" data-page="entdecken" data-zone="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Entdecken</span></button>
         <button class="nav-item" type="button" data-page="merkliste" data-zone="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Merkliste</span></button>
       </nav>
     </aside>
@@ -55,10 +54,10 @@
     <main class="content" id="main-content">
       <header class="topbar">
         <span id="preview-label" class="preview-label"><span></span>VORSCHAU · BEISPIELDATEN</span>
-        <h1 id="discover-heading" class="discover-heading" style="display:none">Entdecken</h1>
+        <h1 id="discover-heading" class="discover-heading" style="display:none">Filme</h1>
         <button id="actor-back" class="action-button action-secondary" type="button" data-zone="profile" data-action="actor-back" style="display:none">Zurück zur Suche</button>
         <div id="library-filters" class="library-filters" role="group" aria-label="Suche und Filmfilter" style="display:none">
-          <button id="discover-search" class="action-button action-secondary discover-search" type="button" data-zone="favorites-filter" data-action="discover-search" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg>Filme &amp; Personen suchen</button>
+          <button id="discover-search" class="action-button action-secondary discover-search" type="button" data-zone="favorites-filter" data-action="discover-search" aria-label="Filme und Personen suchen" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg>Suche</button>
           <button id="favorites-filter" class="action-button action-secondary filter-choice" type="button" data-zone="favorites-filter" data-action="favorites-filter" data-caption="Status" style="display:none">Alle Filme</button>
           <button id="genre-filter" class="action-button action-secondary filter-choice" type="button" data-zone="favorites-filter" data-action="genre-filter" data-caption="Genre" style="display:none">Alle Genres</button>
           <button id="collection-actor-filter" class="action-button action-secondary filter-choice" type="button" data-zone="favorites-filter" data-action="collection-actor-open" data-caption="Schauspieler" style="display:none">Schauspieler: Alle</button>
@@ -67,6 +66,7 @@
           <button id="filter-reset" class="action-button action-secondary filter-reset" type="button" data-zone="favorites-filter" data-action="filter-reset" aria-label="Filter zurücksetzen" title="Filter zurücksetzen" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.8 10a8 8 0 1 1 1.8 7.3"/></svg></button>
         </div>
         <button id="profile-button" class="profile-button" type="button" data-zone="profile" data-action="connection" aria-label="Profil und Einstellungen öffnen"><span id="brand-avatar" class="profile-avatar">S</span><span class="profile-label"><span id="profile-button-name">Profil</span><span id="profile-connect" class="profile-connect">Smairys Connect nutzen</span></span><svg class="profile-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <p id="focused-filter-value" class="focused-filter-value" aria-hidden="true"></p>
       </header>
 
       <section id="home-view" class="home-view" aria-label="Startseite">
@@ -118,6 +118,7 @@
         <div class="section-rail-heading"><h2 id="section-title"></h2></div>
         <div id="section-cards" class="cards" aria-label="Beispieltitel"></div>
         <p id="empty-state" class="empty-state" style="display:none"></p>
+        <button id="movie-retry" class="action-button action-secondary movie-retry" type="button" data-zone="movie-retry" data-action="movie-retry" style="display:none">Erneut versuchen</button>
         <div id="people-section" class="people-section" style="display:none"><h2>Darsteller entdecken</h2><div id="people-cards" class="cards people-cards" aria-label="Beispielpersonen"></div></div>
       </section>
     </main>
@@ -130,14 +131,19 @@
       </div>
     </div>
     <div id="genre-modal" class="modal-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="genre-title">
-      <div class="modal-panel collection-actor-panel genre-panel">
-        <h2 id="genre-title">Genres auswählen</h2>
-        <p>Mehrere Genres möglich</p>
-        <div id="genre-results" class="collection-actor-results"></div>
+      <div class="modal-panel genre-panel">
+        <h2 id="genre-title">Genres</h2>
+        <p id="genre-count" class="genre-count" aria-live="polite"></p>
+        <div id="genre-results" class="genre-results"></div>
         <div id="genre-actions">
           <button id="genre-apply" class="action-button action-primary" type="button" data-zone="genre-modal" data-action="genre-apply">Anwenden</button>
-          <button class="action-button action-secondary" type="button" data-zone="genre-modal" data-action="genre-clear">Zurücksetzen</button>
-          <button class="action-button action-secondary" type="button" data-zone="genre-modal" data-action="genre-close">Abbrechen</button>
+          <button class="action-button action-secondary" type="button" data-zone="genre-modal" data-action="genre-clear">Auswahl leeren</button>
+          <button id="genre-close" class="action-button action-secondary" type="button" data-zone="genre-modal" data-action="genre-close">Abbrechen</button>
+          <button id="genre-retry" class="action-button action-secondary" type="button" data-zone="genre-modal" data-action="genre-retry" style="display:none">Erneut versuchen</button>
+        </div>
+        <div class="genre-feedback">
+          <p id="genre-focused-name" class="genre-focused-name" aria-hidden="true"></p>
+          <p id="genre-status" class="genre-status" aria-live="polite"></p>
         </div>
       </div>
     </div>
@@ -197,7 +203,17 @@
         <div id="detail-background" class="detail-background"><img id="detail-backdrop" alt="" style="display:none"><div class="detail-background-shade"></div></div>
         <div id="detail-art" class="detail-art"><img id="detail-poster" alt="" style="display:none"></div>
         <div id="detail-copy" class="detail-copy"><p id="detail-kicker" class="section-kicker">BEISPIELTITEL · VORSCHAU</p><div id="detail-text-scroll"><h2 id="detail-title"></h2><p id="detail-metadata" class="detail-metadata"></p><p id="detail-description"></p></div><p id="detail-scroll-hint" style="display:none">↑ ↓ Text bewegen</p><div class="modal-actions"><button id="play-button" class="action-button action-primary" type="button" data-zone="detail" data-action="play-movie" style="display:none">▶ Abspielen</button><button id="trailer-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="play-trailer" style="display:none">Trailer</button><button id="detail-clips" class="action-button action-secondary" type="button" data-zone="detail" data-action="clips-open" style="display:none">Meine Clips</button><button id="save-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="save">Merken</button><button id="detail-read" class="action-button action-secondary" type="button" data-zone="detail" data-action="detail-read" style="display:none">Weiterlesen</button><button id="detail-close" class="action-button action-secondary" type="button" data-zone="detail" data-action="close-detail">Zurück</button></div><p id="detail-footnote" class="modal-footnote">Wiedergabe und Bibliothek folgen nach der Verbindung.</p></div>
-        <section class="detail-cast" aria-label="Besetzung"><h3>Besetzung</h3><p id="cast-status" class="cast-status" role="status"></p><div id="cast-list" class="cast-list"></div></section>
+        <section class="detail-cast" aria-label="Besetzung">
+          <h3>Besetzung</h3>
+          <p id="cast-status" class="cast-status" role="status"></p>
+          <div class="cast-rail">
+            <span id="cast-prev" class="cast-edge cast-edge-prev" aria-hidden="true" hidden></span>
+            <div id="cast-list" class="cast-list"></div>
+            <span id="cast-next" class="cast-edge cast-edge-next" aria-hidden="true" hidden></span>
+            <p id="cast-remaining" class="cast-remaining" role="status"></p>
+          </div>
+          <p id="cast-focused-name" class="cast-focused-name" aria-hidden="true"></p>
+        </section>
         <div id="reading-view" class="reading-view" style="display:none" role="dialog" aria-label="Beschreibung"><div id="reading-art" class="reading-art" aria-hidden="true"></div><div class="reading-copy"><h2 id="reading-title"></h2><div id="reading-text" class="reading-text"></div><p class="reading-hint">↑ ↓ Text bewegen</p><button id="reading-close" class="action-button action-secondary" type="button" data-zone="reading" data-action="reading-close">Zurück</button></div></div>
       </div>
     </div>

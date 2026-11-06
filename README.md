@@ -12,7 +12,7 @@
 
 Die Smairys Mediathek soll die eigene Jellyfin-Bibliothek auf dem Samsung UE65KU6099 (Modelljahr 2016) übersichtlich und bequem vom Sofa aus zugänglich machen. Jellyfin bleibt die Datenquelle für Bibliotheken, Benutzer, Metadaten und Medien. Diese App ist der TV-Client.
 
-Nach der Anmeldung zeigt die App persönliche Filmreihen, Sammlungen, Merkliste und Besetzung. Entdecken bündelt die Film- und Personensuche mit Filtern für Status, Genre, Darsteller und Jahrzehnt. Smairys Connect ergänzt die TV-Anmeldung per QR und die Filmwahl am Handy. Persönliche Clips benötigen den lokalen Begleitdienst.
+Nach der Anmeldung zeigt die App persönliche Filmreihen, Sammlungen, Merkliste und Besetzung. „Filme“ bündelt die Film- und Personensuche, kombinierbare Filter für Status, Genre, Darsteller und Zeitraum sowie die Sortierung. Smairys Connect ergänzt die TV-Anmeldung per QR und die Filmwahl am Handy. Persönliche Clips benötigen den lokalen Begleitdienst.
 
 ## Zielgerät
 

@@ -66,7 +66,7 @@ async function beginControlledLogin(page) {
 }
 
 test('Steuerkreuz öffnet Film und kehrt zum Fokus zurück', async () => withPage(async (page) => {
-  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'Enter');
+  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown', 'Enter');
   assert.equal(await page.locator('#detail-title').textContent(), 'Fernes Licht');
   assert.equal(await page.locator(':focus').getAttribute('id'), 'save-button');
   await press(page, 'Escape');
@@ -76,7 +76,7 @@ test('Steuerkreuz öffnet Film und kehrt zum Fokus zurück', async () => withPag
 }));
 
 test('Leseansicht zeigt das Filmplakat und scrollt per Fernbedienung', async () => withPage(async (page) => {
-  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'Enter');
+  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown', 'Enter');
   await page.evaluate(() => { document.getElementById('detail-description').textContent = 'Beschreibung '.repeat(500); });
   await page.locator('#detail-read').click();
   assert.match(await page.locator('#reading-art').getAttribute('class'), /art-horizon/);
@@ -87,9 +87,10 @@ test('Leseansicht zeigt das Filmplakat und scrollt per Fernbedienung', async () 
   assert.equal(await page.locator(':focus').getAttribute('id'), 'detail-read');
 }));
 
-test('Suche in Entdecken filtert Beispieltitel und kehrt zum Einstieg zurück', async () => withPage(async (page) => {
+test('Suche in Filme filtert Beispieltitel und kehrt zum Einstieg zurück', async () => withPage(async (page) => {
   assert.equal(await page.locator('[data-page="suche"]').count(), 0);
-  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowRight');
+  assert.equal(await page.locator('[data-page="entdecken"]').count(), 0);
+  await press(page, 'ArrowDown', 'Enter', 'ArrowRight');
   assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
   await press(page, 'Enter');
   assert.equal(await page.locator(':focus').getAttribute('id'), 'search-input');
@@ -154,7 +155,7 @@ test('Anmeldung zeigt echte Filme in begrenzten Fenstern und stellt den Detailfo
     assert.equal(await page.locator('.movie-row-preview .media-card').count(), 5);
     assert.equal(await page.locator('.movie-row-previous .media-card').count(), 0);
     assert.equal(await page.locator('.movie-row-previous button, .movie-row-preview button').count(), 0);
-    await press(page, 'ArrowRight', 'ArrowDown');
+    await press(page, 'ArrowRight', 'ArrowDown', 'ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'film-5');
     await page.evaluate(() => { document.getElementById('app').className = 'motion-full'; });
     await page.waitForTimeout(150);
@@ -283,7 +284,7 @@ test('Filmfenster bleibt bei Dialogwechsel fokussierbar und kann erneut laden', 
     await installControlledClient(page);
     await beginControlledLogin(page);
     await page.evaluate(() => window.testClient.movies[0](null, Array.from({length:20}, (_, i) => ({id:'id-'+i,title:'Film '+i,description:'',imageUrl:''})), 21));
-    await press(page, 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+    await press(page, 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
     await page.waitForFunction(() => window.testClient.movies.length === 3);
     await page.locator('#profile-button').click();
     await page.evaluate(() => window.testClient.movies[2](null, [{id:'id-20',title:'Film 20',description:'',imageUrl:''}], 21));
@@ -303,7 +304,7 @@ test('Abgelaufene Sitzung wird auch bei offenem Dialog vollständig verworfen', 
     await installControlledClient(page);
     await beginControlledLogin(page);
     await page.evaluate(() => window.testClient.movies[0](null, Array.from({length:20}, (_, i) => ({id:'id-'+i,title:'Film '+i,description:'',imageUrl:''})), 21));
-    await press(page, 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+    await press(page, 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
     await page.waitForFunction(() => window.testClient.movies.length === 3);
     await page.locator('#profile-button').click();
     await page.evaluate(() => window.testClient.movies[2]({type:'unauthorized'}));
@@ -320,7 +321,7 @@ test('Vorschau an Seitengrenze bleibt begrenzt und behandelt Sitzungsablauf', as
     await installControlledClient(page);
     await beginControlledLogin(page);
     await page.evaluate(() => window.testClient.movies[0](null, Array.from({length:20}, (_, i) => ({id:'id-'+i,title:'Film '+i,description:'',imageUrl:''})), 40));
-    await press(page, 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+    await press(page, 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
     await page.waitForFunction(() => window.testClient.movies.length === 2);
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'id-15');
     await page.evaluate(() => window.testClient.movies[1]({type:'unauthorized'}));
@@ -336,7 +337,7 @@ for (const scenario of ['empty', 'short', 'duplicate', 'duplicate-local', 'chang
       await installControlledClient(page);
       await beginControlledLogin(page);
       await page.evaluate(() => window.testClient.movies[0](null, Array.from({length:20}, (_, i) => ({id:'id-'+i,title:'Film '+i,description:'',imageUrl:''})), 40));
-      await press(page, 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+      await press(page, 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
       await page.waitForFunction(() => window.testClient.movies.length === 3);
       await page.evaluate((kind) => {
         let items = [];
@@ -387,7 +388,7 @@ async function prepareInconsistentMovies(page) {
   await installControlledClient(page);
   await beginControlledLogin(page);
   await page.evaluate(() => window.testClient.movies[0](null, Array.from({length:20}, (_, i) => ({id:'id-'+i,title:'Film '+i,description:'',imageUrl:''})), 40));
-  await press(page, 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  await press(page, 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   await page.waitForFunction(() => window.testClient.movies.length === 3);
   await page.evaluate(() => window.testClient.movies[2](null, [], 40));
   assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'id-19');
@@ -430,6 +431,7 @@ test('Verzögerter Refresh zerstört keinen zwischenzeitlich bewegten Fokus', as
     await page.locator('[data-page="filme"]').click();
     await page.waitForFunction(() => window.testClient.movies.length === 4);
     await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'id-15');
     await page.evaluate(() => window.testClient.movies[3](null, [{id:'fresh',title:'Aktuell',description:'',imageUrl:''}], 1));
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'id-15');
@@ -482,8 +484,8 @@ test('unload bricht laufende Filmanfrage ab', async () => {
   } finally { await page.close(); }
 });
 
-test('Entdecken öffnet ein Duo und stellt den Fokus wieder her', async () => withPage(async (page) => {
-  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Enter');
+test('Filme öffnet ein Beispiel-Duo und stellt den Fokus wieder her', async () => withPage(async (page) => {
+  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'Enter');
   assert.equal(await page.locator('#detail-title').textContent(), 'Darsteller A & B');
   assert.equal(await page.locator('#save-button').isVisible(), false);
   assert.equal(await page.locator(':focus').getAttribute('id'), 'detail-close');
@@ -509,7 +511,7 @@ test('30 schnelle Richtungswechsel und Wechsel zwischen Inhaltsreihen bleiben sy
     await page.keyboard.press(i % 2 ? 'ArrowUp' : 'ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('data-page'), i % 2 ? 'start' : 'filme');
   }
-  await press(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown');
+  await press(page, 'ArrowDown', 'Enter', 'ArrowRight', 'ArrowDown');
   for (let i = 0; i < 6; i += 1) {
     await press(page, 'ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('data-zone'), 'people');

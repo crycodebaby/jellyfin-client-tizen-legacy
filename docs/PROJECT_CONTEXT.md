@@ -1,6 +1,6 @@
 # Projektkontext
 
-Stand 5. November 2026. Einstieg für Coding-Agenten und Mitwirkende. Produktziele stehen in [ZIELBILD.md](ZIELBILD.md), offene Arbeit in [TASKS.md](../TASKS.md). Historische Gerätebeobachtungen stehen in [TIZEN_BUILD.md](TIZEN_BUILD.md).
+Einstieg für Coding-Agenten und Mitwirkende. Produktziele stehen in [ZIELBILD.md](ZIELBILD.md), offene Arbeit in [TASKS.md](../TASKS.md). Build- und Gerätebelege stehen in [TIZEN_BUILD.md](TIZEN_BUILD.md).
 
 ## Produkt und Plattform
 
@@ -10,13 +10,11 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 
 ## Aktueller Freigabestand
 
-- Version 0.1.43 bestand 98 Basis- und 80 UI-Tests mit FFmpeg und QR ohne Auslassungen. Build und signiertes Paket sind geprüft. Apps2Samsung meldete das Update und den Start auf dem ersten TV. Die Bedienabnahme steht aus. Geräte- und Build-Nachweise stehen im [Tizen-Leitfaden](TIZEN_BUILD.md).
-- Bei 0.1.41 bestätigte der Nutzer auf dem ersten TV das Fortsetzen eines Films nach Beenden und erneutem Öffnen. Die Wiedergabeart wurde nicht erfasst. Der zweite TV erhielt zuletzt 0.1.39.
+- Version 0.1.44 bestand 179 Tests ohne Auslassungen und wurde auf dem 75-Zoll-Neo-QLED gestartet. Der [Tizen-Leitfaden](TIZEN_BUILD.md) enthält die Geräte- und Paketnachweise. Offene Geräteprüfungen stehen in [TASKS.md](../TASKS.md).
 - Profilwechsel prüft die Zielsitzung vor dem Wechsel. Simulierte Tests prüfen erfolgreiche Wechsel, Serverausfall und ungültige Zielanmeldung.
 - Direktwiedergabe und HLS verwenden denselben Such- und Bestätigungsablauf zum Fortsetzen. Fortschritt bleibt während eines ausstehenden Sprungs unterdrückt. HLS-Zeitbasis und Suchfähigkeit müssen mit echten Medien am TV verifiziert werden.
 - Serverseitiger Tonwechsel versucht, die aktuelle Position nach dem Quellenwechsel wiederherzustellen. Simuliert geprüft, Geräteabnahme offen.
 - Das konservative Geräteprofil bleibt auf MP4/H.264/AAC und 12 Mbit/s beschränkt. HLS verwendet Stereo. Weitere Codecs werden erst nach Medien- und Gerätetests freigegeben.
-- Frühere Nutzerrückmeldungen bestätigten Bild/Ton, grundlegende Sprünge, Direktwiedergabe-Fortsetzen, deutsche Tonspur bei einem Film, Merkliste, Sammlungen, Handy-Kopplung sowie Schauspielerbilder und Navigation. Diese Einzelprüfungen bestätigen nicht alle Medienformate und Fehlerszenarien.
 
 ## Codekarte
 
@@ -31,8 +29,6 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 | Clipauswahl und Schnitt | clip-selection.js, companion/clip-*.cjs |
 | Build und Dateiliste | scripts/build-web.ps1, scripts/runtime-files.cjs |
 | Prüfungen | package.json, tests, .github/workflows/checks.yml |
-
-app.js ist weiterhin groß. Änderungen zunächst entlang der vorhandenen Grenzen klein halten und durch Verhaltenstests absichern. Schrittweise Extraktion ist sinnvoll, eine vollständige Neufassung ist kein aktueller Auftrag.
 
 ## Sitzungen und Daten
 
@@ -52,11 +48,9 @@ Profile und Sammlungsverknüpfungen sind nach Serveradresse und Benutzer-ID getr
 
 ## Arbeitsweise und Abnahme
 
-TV-Designarbeit: [TV-UX-Analyse](TV_UX_REVIEW.md), [Fokus-Maps](TV_FOCUS_MAPS.md) und [Designwerkzeuge](DESIGN_TOOLING.md). Die überarbeitete [Designanleitung](../SKILL.md) trennt Hardwaregrenzen, Produktwünsche und veränderbare Gestaltung. Die Analyse vom 5. November ist keine neue UI-Version oder Geräteabnahme.
+Aktuelle Bedienwege stehen in den [Fokus-Maps](TV_FOCUS_MAPS.md), die offenen Prüfungen im [TV-Abnahmeplan](TV_UX_ABNAHME.md). Die [Designanleitung](../SKILL.md) trennt Hardwaregrenzen, Produktwünsche und veränderbare Gestaltung. Der [Ausgangsaudit](TV_UX_REVIEW.md) hält frühere Beobachtungen fest.
 
-Die Startseite hat eine feste Kopfzeile und eine umbruchfähige Begrüßung. Neue Sammlungsvorschläge sind lokal ausblendbar und laufen nach sieben Tagen ab. Filmjahr, Gesehen-Badge und Fortschritt stehen außerhalb der Poster. Gesehene Filme mit gültiger Fortsetzungsposition zeigen Badge und Balken. Entdecken bündelt Suche, Sortierung und kombinierbare Filter. Jahressortierung und Jahrzehntfilter wurden zusätzlich in der Browser-Vorschau mit der lokalen Jellyfin-Bibliothek geprüft. Die Personenseite hat derzeit eine gekürzte Kurzbiografie und ein fest skaliertes TV-Layout. Ihre Neugestaltung steht in [TASKS.md](../TASKS.md).
-
-In Entdecken entsteht die Darsteller-Rangliste aus der Besetzung verfügbarer Filme des angemeldeten Profils. Der Client lädt die Filmdaten seitenweise und hält die vollständige Rangliste bis zu fünf Minuten im Speicher der Sitzung. Namenssuche und A–Z filtern diese Rangliste. Wenn keine Filmzahlen ermittelt werden können, bleibt die Personensuche mit entsprechendem Hinweis nutzbar.
+Die Darsteller-Rangliste zählt die verfügbaren Filme des angemeldeten Profils. Der Client lädt deren Besetzung seitenweise und hält die Rangliste bis zu fünf Minuten im Speicher. Bei fehlenden Filmzahlen bleibt die Personensuche nutzbar.
 
 npm test prüft Basis und UI. Für vollständige Medienprüfungen SMAIRYS_TEST_FFMPEG und SMAIRYS_TEST_FFPROBE auf FFmpeg setzen. SMAIRYS_QR_PYTHON muss auf Python mit ReportLab zeigen. CI installiert diese Werkzeuge ebenfalls.
 
