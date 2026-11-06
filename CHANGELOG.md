@@ -2,9 +2,9 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
-## Unveröffentlicht
+## 0.1.45
 
-- Im Startbanner erscheint der Profilname nur in der Begrüßung. Die Korrektur ist lokal getestet und wartet auf das nächste TV-Paket.
+- Im Startbanner erscheint der Profilname nur in der Begrüßung.
 
 ## 0.1.44
 
