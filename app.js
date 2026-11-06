@@ -1775,7 +1775,7 @@
     }
     var event = latest && state.latest && state.latest !== latest.id ? 'new-film' : '';
     if (latest) { state.latest = latest.id; }
-    var values = { name: document.getElementById('auth-user').value.trim(), filmtitel: latest ? latest.title : '' };
+    var values = { filmtitel: latest ? latest.title : '' };
     function fill(text) {
       var missing = false;
       var result = text.replace(/\{([a-z]+)\}/g, function (placeholder, name) {

@@ -2,6 +2,10 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## Unveröffentlicht
+
+- Im Startbanner erscheint der Profilname nur in der Begrüßung. Die Korrektur ist lokal getestet und wartet auf das nächste TV-Paket.
+
 ## 0.1.44
 
 - „Filme“ bündelt Suche, kombinierbare Filter und Sortierung aus „Entdecken“. Filter bleiben in derselben Sitzung beim Hauptseitenwechsel erhalten.
