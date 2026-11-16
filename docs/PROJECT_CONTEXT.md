@@ -10,7 +10,7 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 
 ## Aktueller Freigabestand
 
-- Version 0.1.45 bestand im Wiederholungslauf 179 Tests ohne Auslassungen und wurde auf dem zweiten Tizen-2.4-TV gestartet. Auf dem 75-Zoll-Neo-QLED ist 0.1.44 der letzte bestätigte Stand. Geräte- und Paketnachweise stehen im [Tizen-Leitfaden](TIZEN_BUILD.md), die offenen Prüfungen in [TASKS.md](../TASKS.md).
+- Version 0.1.45 bestand im Wiederholungslauf 179 Tests ohne Auslassungen und wurde auf beiden Tizen-2.4-Geräten gestartet. Auf dem 75-Zoll-Neo-QLED ist 0.1.44 der letzte bestätigte Stand. Geräte- und Paketnachweise stehen im [Tizen-Leitfaden](TIZEN_BUILD.md), die offenen Prüfungen in [TASKS.md](../TASKS.md).
 - Profilwechsel prüft die Zielsitzung vor dem Wechsel. Simulierte Tests prüfen erfolgreiche Wechsel, Serverausfall und ungültige Zielanmeldung.
 - Direktwiedergabe und HLS verwenden denselben Such- und Bestätigungsablauf zum Fortsetzen. Fortschritt bleibt während eines ausstehenden Sprungs unterdrückt. HLS-Zeitbasis und Suchfähigkeit müssen mit echten Medien am TV verifiziert werden.
 - Serverseitiger Tonwechsel versucht, die aktuelle Position nach dem Quellenwechsel wiederherzustellen. Simuliert geprüft, Geräteabnahme offen.

@@ -4,7 +4,7 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## Nächste Geräteabnahme
 
-- [ ] Version 0.1.44 am 75-Zoll-TV und 0.1.45 am zweiten Tizen-2.4-TV aus Sitzabstand prüfen. Zwei Genres kombinieren und die Treffer mit Jellyfin abgleichen. Suche, Filter und Fokus beim Zurückgehen prüfen. [Abnahmeplan](docs/TV_UX_ABNAHME.md).
+- [ ] Version 0.1.44 am 75-Zoll-TV und 0.1.45 auf beiden Tizen-2.4-Geräten aus Sitzabstand prüfen. Zwei Genres kombinieren und die Treffer mit Jellyfin abgleichen. Suche, Filter und Fokus beim Zurückgehen prüfen. [Abnahmeplan](docs/TV_UX_ABNAHME.md).
 - [ ] Besetzung am Gerät prüfen. Randpfeile und Restzahl aus Sitzabstand erkennen, zwischen Person 5 und 6 wechseln und aus der Personenseite zur Ursprungskarte zurückkehren.
 - [ ] Auf dem zweiten Tizen-2.4-TV prüfen, ob der Profilname im Startbanner nur in der Begrüßung erscheint.
 - [ ] Sammlungsvorschläge ausblenden, Gesehen-Badge mit Fortsetzungsposition und Profilnavigation am Gerät prüfen.
