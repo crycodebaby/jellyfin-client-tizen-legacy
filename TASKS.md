@@ -6,11 +6,11 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 - [ ] Filmografie-Korrektur in 0.1.52 auf beiden Tizen-2.4-TVs prüfen (Update und Start bestätigt): Eine Person mit mindestens vier Filmreihen öffnen, zu einer Reihe mit dreizeiligem Filmtitel wechseln und sicherstellen, dass Jahr und Status das nächste Poster nicht überlagern. Vor- und zurückblättern.
 
-- [ ] 0.1.50 am TV prüfen. Einen Titel und einen Schauspielernamen im gemeinsamen Suchfeld suchen, zwischen Trefferreihen wechseln und aus einer Personenseite zur vorherigen Suchkarte zurückkehren.
+- [ ] Gemeinsame Suche am aktuellen TV-Stand prüfen: Titel und Schauspielernamen suchen, zwischen Trefferreihen wechseln und aus einer Personenseite zur vorherigen Suchkarte zurückkehren.
 
-- [ ] 0.1.51 auf beiden Tizen-2.4-TVs aus Sitzabstand abnehmen. Installation und Start sind für beide Geräte bestätigt.
+- [ ] Startseite am aktuellen TV-Stand aus Sitzabstand abnehmen, insbesondere ohne automatischen Schauspielertipp. Installation und Start des Kopplungspakets 0.1.53 sind für beide Geräte bestätigt.
 
-- [ ] 0.1.49 auf Tizen prüfen. Zurück-Pfeile, HUD-Ausblendung, Zeitleiste rechts unten, Spulen per Zeitleiste und Clip-Einstieg rechts oben mit echten Medien abnehmen.
+- [ ] Zurück-Pfeile, HUD-Ausblendung, Zeitleiste rechts unten, Spulen per Zeitleiste und Clip-Einstieg rechts oben am aktuellen TV-Stand mit echten Medien abnehmen.
 
 - [ ] Version 0.1.44 am 75-Zoll-TV und 0.1.45 auf beiden Tizen-2.4-Geräten aus Sitzabstand prüfen. Zwei Genres kombinieren und die Treffer mit Jellyfin abgleichen. Suche, Filter und Fokus beim Zurückgehen prüfen. [Abnahmeplan](docs/TV_UX_ABNAHME.md).
 - [ ] Vergrößerte Besetzungsporträts und Filmrollen aus Sitzabstand prüfen. Randpfeile und Restzahl erkennen, zwischen Person 5 und 6 wechseln und aus der Personenseite zur Ursprungskarte zurückkehren. Lange Namen und Rollen müssen vollständig im Dialog sichtbar bleiben.
@@ -37,7 +37,7 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 - [ ] Passwort-Fallback und sichere Tokenablage auf Tizen prüfen.
 - [ ] Profilbilder anbinden und gespeicherte Profile gezielt entfernen können.
-- [ ] Update-Dienst am PC einrichten und ein echtes Folgeupdate auf Tizen 2.4 und Tizen 9 abnehmen. Download-Fokus, Rückkehr zu Start, Profilerhalt, Standby und Windows-Anmeldung prüfen. [TV-Updates](docs/TV_UPDATES.md).
+- [ ] Ein-Klick-Update auf dem zweiten Tizen-2.4-TV an einem späteren Termin prüfen; dieser bleibt auf Nutzerwunsch auf 0.1.53. Erster TV: 0.1.53 → 0.1.54 ist technisch und durch Nutzer bestätigt, inzwischen 0.1.55 direkt installiert. Neue Update-Anzeige bei einem Folgeupdate aus 0.1.55 heraus am Gerät abnehmen. Profilerhalt, Standby und Windows-Neustart separat prüfen. Tizen 9 separat koppeln und prüfen. [TV-Updates](docs/TV_UPDATES.md).
 - [ ] Plattformunabhängige Geräteprofile und mobile Oberfläche vorbereiten.
 
 ## Clips, Fernzugriff und Serverumzug

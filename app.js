@@ -296,16 +296,52 @@
 
   var updater = null;
   var updateBodyTimer = null;
+  var updatePanelOpen = false;
+  var updatePanelBusy = false;
+  var updateReturnFocus = null;
+
+  function closeUpdatePanel() {
+    if (updatePanelBusy) { return; }
+    updatePanelOpen = false;
+    document.getElementById('update-panel').style.display = 'none';
+    focusElement(updateReturnFocus && document.documentElement.contains(updateReturnFocus) && isDisplayed(updateReturnFocus) ? updateReturnFocus : document.getElementById('profile-button'));
+  }
 
   function renderUpdate(state) {
     var button = document.getElementById('app-update');
     var status = document.getElementById('app-update-status');
+    var panel = document.getElementById('update-panel');
+    var phase = state.phase;
+    var waiting = /^(requesting|checking|installing|starting|recovering)$/.test(phase);
+    var step = phase === 'starting' ? 2 : (phase === 'installing' || phase === 'recovering' ? 1 : 0);
+    var titles = { requesting: 'Update wird vorbereitet', checking: 'Alles wird geprüft', installing: 'Wird installiert', starting: 'Gleich wieder da', recovering: 'Update wird geprüft', failed: 'Update nicht abgeschlossen', offline: 'Verbindung unterbrochen' };
+    var i, item;
     if (!state.visible && focused === button) { focusElement(document.getElementById('profile-button')); }
     button.style.display = state.visible ? 'inline-block' : 'none';
     button.setAttribute('aria-disabled', state.busy ? 'true' : 'false');
     status.textContent = state.text;
     status.style.display = state.text ? 'block' : 'none';
     status.className = 'app-update-status' + (state.success ? ' update-confirmed' : '');
+    updatePanelBusy = state.busy;
+    if (waiting || (updatePanelOpen && (phase === 'failed' || phase === 'offline'))) {
+      if (!updatePanelOpen) { updateReturnFocus = focused; updatePanelOpen = true; }
+      panel.style.display = 'block';
+      panel.className = 'update-panel' + (phase === 'failed' || phase === 'offline' ? ' has-issue' : '');
+      panel.setAttribute('aria-busy', state.busy ? 'true' : 'false');
+      document.getElementById('update-panel-title').textContent = titles[phase] || titles.checking;
+      document.getElementById('update-panel-version').textContent = state.version ? 'Smairys · Version ' + state.version : 'Smairys';
+      document.getElementById('update-panel-copy').textContent = phase === 'offline' ? 'Der PC könnte noch aktualisieren. Die Verbindung wird erneut geprüft.' : (phase === 'failed' ? state.text : (phase === 'starting' ? 'Deine Mediathek öffnet sich automatisch.' : 'Die App startet danach automatisch.'));
+      for (i = 0; i < 3; i += 1) {
+        item = document.getElementById('update-step-' + i);
+        item.className = i < step ? 'is-complete' : (i === step ? 'is-current' : '');
+        item.firstChild.textContent = i < step ? '\u2713' : String(i + 1);
+        if (i === step) { item.setAttribute('aria-current', 'step'); } else { item.removeAttribute('aria-current'); }
+      }
+      document.getElementById('update-dismiss').style.display = !state.busy && !waiting ? 'inline-block' : 'none';
+      if (!state.busy && !waiting) { focusElement(document.getElementById('update-dismiss')); }
+      else { focusElement(panel); }
+      status.style.display = 'none';
+    } else if (updatePanelOpen) { closeUpdatePanel(); }
     if (updateBodyTimer !== null) { window.clearTimeout(updateBodyTimer); updateBodyTimer = null; }
     if (state.text && !state.busy) {
       updateBodyTimer = window.setTimeout(function () { status.style.display = 'none'; updateBodyTimer = null; }, 5500);
@@ -3440,6 +3476,7 @@
   function activate(element) {
     var action = element && element.getAttribute('data-action');
     var targetPage = element && element.getAttribute('data-page');
+    if (updatePanelOpen) { if (action === 'update-dismiss') { closeUpdatePanel(); } return; }
     if (element && element.id === 'player-timeline' && element.getAttribute('aria-disabled') === 'true') { return; }
     if (modal === 'player' && seekRate) { stopFastSeek('Spulen beendet.'); return; }
     if (action === 'login-submit') { submitLogin(); }
@@ -3979,6 +4016,7 @@
 
   document.addEventListener('click', function (event) {
     var target = event.target;
+    if (updatePanelOpen && !document.getElementById('update-panel').contains(target)) { return; }
     interruptIntro();
     if (modal === 'welcome') {
       if (!document.getElementById('welcome-modal').contains(target)) { return; }
@@ -3997,6 +4035,11 @@
     var previousFocus;
     var started;
     var frame;
+    if (updatePanelOpen) {
+      event.preventDefault();
+      if (!updatePanelBusy && (key === 10009 || key === 27 || key === 8 || key === 13)) { closeUpdatePanel(); }
+      return;
+    }
     interruptIntro();
     if (modal === 'welcome') { clearWelcomeTimer(); }
     if (modal === 'login') {

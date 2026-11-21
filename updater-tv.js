@@ -53,8 +53,10 @@
 
     function busy() { return requestingInstall || (!!pending() && new Date().getTime() - lastPendingResponse < 15000); }
 
-    function show(text, success) {
-      render({ visible: !!available || !!pending(), busy: requestingInstall || !!pending(), text: text || '', success: !!success });
+    function show(text, success, phase) {
+      render({ visible: !!available || !!pending(), busy: busy(), text: text || '', success: !!success,
+        phase: phase || (requestingInstall ? 'requesting' : (job && job.state) || 'idle'),
+        version: available || (job && job.version) || '' });
     }
 
     function send(action) {
@@ -90,7 +92,8 @@
           }
           show(text, success);
         } else if (action === 'install' || pending()) {
-          show((reply && errorLabels[reply.reason]) || 'Update-PC nicht erreichbar.');
+          show((reply && errorLabels[reply.reason]) || 'Update-PC nicht erreichbar.', false,
+            reply && errorLabels[reply.reason] ? 'failed' : 'offline');
         }
         // A lost install response can still mean Windows accepted it. Recheck promptly.
         schedule(pending() || action === 'install' ? 2500 : 300000);

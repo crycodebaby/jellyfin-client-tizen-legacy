@@ -155,6 +155,10 @@ T: Login, QR-Ausfall, gespeicherte Sitzung, Profilwechsel und horizontale Player
 
 ## Änderungen prüfen
 
+### Private TV-Updates
+
+Start → Hoch zum Profil → Rechts zum verfügbaren Download-Symbol → OK. Während Prüfen, Installieren und Starten liegt der Fokus auf der zentralen Statusanzeige; wiederholtes OK erzeugt keinen zweiten Auftrag. Bei einem bestätigten Fehler erhält „Zur Mediathek“ den Fokus. Nach längerem Verbindungsverlust ist dieselbe Rückkehr möglich, ohne den möglicherweise weiterlaufenden PC-Installer als abgebrochen darzustellen. Zurück oder OK schließt dann die Anzeige und stellt den sichtbaren Ausgangsfokus wieder her. Nach erfolgreichem App-Neustart bleibt die Startseite nutzbar; die Bestätigung ist eine kurze Meldung. Der technische Update-Pfad ist auf dem ersten Tizen-2.4-TV bestätigt; diese neue Darstellung wurde bislang in der Vorschau geprüft.
+
 Bei einem geänderten Fokuspfad jeweils Eingang, vier Richtungen, OK, Zurück, leere Liste, letzte Teilreihe, langsame Antwort und Rückkehr prüfen. Relevante Tests: `horizontal-navigation.test.cjs`, `profiles.test.cjs`, `login-screen.test.cjs`, `player-navigation.test.cjs`, zusätzlich je nach Änderung Discovery-, Home- und UI-Tests.
 
 Prioritäten und Akzeptanzkriterien: [TV-UX-Analyse](TV_UX_REVIEW.md).

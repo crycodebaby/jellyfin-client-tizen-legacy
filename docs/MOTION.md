@@ -39,3 +39,6 @@ Die ältere lokale CLI hatte einen Eclipse-Klassenfehler. Der aktuelle Build ver
 ## Zurück-Pfeile und Player ab 0.1.49
 
 Der Fokusrahmen des runden Zurück-Pfeils erscheint sofort. Im Modus Voll wechselt der Hintergrund über 140 ms und der gedrückte Button wird kurz auf 97 % skaliert. Reduziert und Aus verwenden diese zusätzliche Bewegung nicht. Die Player-Zeitleiste aktualisiert sichtbare Zeit und Fortschritt alle 500 ms ohne Übergangsanimation. Beim Ausblenden des HUDs werden auch die oberen Aktionen verborgen. Untertitel erhalten bei sichtbarem HUD mehr Abstand zu den Wiedergabeaktionen.
+## Update-Anzeige
+
+Die seltene Update-Anzeige blendet im Modus Voll innerhalb von 180 ms ein. Drei Aktivitätspunkte wechseln ihre Deckkraft sanft, solange eine Phase läuft; sie stellen keinen prozentualen Fortschritt dar. Die Modi Reduziert und Aus verwenden statische Punkte. Phasenwechsel und Fokus reagieren unmittelbar. Bei Fehlern ist die Aktivitätsanzeige ausgeblendet.

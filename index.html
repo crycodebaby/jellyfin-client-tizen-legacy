@@ -10,6 +10,17 @@
 </head>
 <body>
   <div id="app" class="motion-reduced">
+    <section id="update-panel" class="update-panel" style="display:none" role="dialog" aria-modal="true" aria-labelledby="update-panel-title" tabindex="-1">
+      <div class="update-sheet">
+        <div class="update-emblem" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 8v21m-8-8 8 8 8-8M12 31v7a3 3 0 0 0 3 3h18a3 3 0 0 0 3-3v-7"/></svg></div>
+        <p id="update-panel-version" class="update-version"></p>
+        <h2 id="update-panel-title" aria-live="polite"></h2>
+        <p id="update-panel-copy" class="update-copy"></p>
+        <ol id="update-steps" class="update-steps" aria-label="Update-Schritte"><li id="update-step-0"><span aria-hidden="true">1</span>Prüfen</li><li id="update-step-1"><span aria-hidden="true">2</span>Installieren</li><li id="update-step-2"><span aria-hidden="true">3</span>Starten</li></ol>
+        <div class="update-activity" aria-hidden="true"><span></span><span></span><span></span></div>
+        <button id="update-dismiss" class="action-button action-secondary" type="button" data-zone="update-panel" data-action="update-dismiss" style="display:none">Zur Mediathek</button>
+      </div>
+    </section>
     <div id="startup-intro" class="startup-intro" style="display:none" aria-hidden="true">
       <img src="branding/tv-mark.png" alt="">
       <p id="startup-brand"></p>

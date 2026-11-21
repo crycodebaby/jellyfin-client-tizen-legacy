@@ -59,6 +59,10 @@ async function fixture(t, hooks = {}, deviceOptions = {}) {
 test('Release erfordert Authentisierung und lehnt fremde Herkunft und veraltete Auswahl ab', async t => {
   const f = await fixture(t);
   assert.equal((await f.request('check')).available, '0.1.48');
+  const seen = JSON.parse(fs.readFileSync(path.join(f.directory, 'presence', 'test-tv.json'), 'utf8'));
+  assert.deepEqual(Object.keys(seen).sort(), ['current', 'seen']);
+  assert.equal(seen.current, '0.1.47');
+  assert.equal(typeof seen.seen, 'number');
   assert.equal((await f.request('check', '0.1.100')).available, '');
   assert.equal((await f.request('install', undefined, {}, { Authorization: 'Bearer ' + 'f'.repeat(64) })).code, 401);
   assert.equal((await f.request('install', undefined, {}, { Origin: 'https://example.test' })).code, 403);

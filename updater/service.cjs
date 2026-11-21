@@ -91,7 +91,9 @@ function createUpdater(config, hooks = {}) {
   }
 
   const stateDirectory = path.join(directory, 'jobs');
+  const presenceDirectory = path.join(directory, 'presence');
   fs.mkdirSync(stateDirectory, { recursive: true });
+  fs.mkdirSync(presenceDirectory, { recursive: true });
   const jobPath = id => path.join(stateDirectory, id + '.json');
   const now = hooks.now || Date.now;
   const identity = hooks.identity || (device => tvIdentity(device, cli));
@@ -240,6 +242,8 @@ function createUpdater(config, hooks = {}) {
     try { input = await readBody(request); }
     catch { return send(400, {}); }
     if (!input || typeof input.current !== 'string' || !versionPattern.test(input.current)) return send(400, {});
+    // Local operational evidence without logging tokens or Jellyfin sessions.
+    replaceJson(path.join(presenceDirectory, device.id + '.json'), { current: input.current, seen: now() });
     const job = reconcile(device.id, input.current);
     const entry = release();
     const available = entry && (!entry.devices || entry.devices.includes(device.id)) &&

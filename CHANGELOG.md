@@ -2,6 +2,22 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.55
+
+- Update-Start mit zentraler, fernsehgerecht lesbarer Anzeige, Versionsnummer und drei tatsächlichen Phasen statt nur einem kleinen Statustext. Erledigte Schritte erhalten Häkchen. Keine geschätzten Prozentwerte.
+- Dezente Aktivitätspunkte im vollständigen Animationsmodus; die Modi Reduziert und Aus bleiben ohne Dauerschleife. Nach dem Neustart bestätigt eine kurze Erfolgsmeldung das Update.
+- Fokus bleibt während des Installationsvorgangs in der Anzeige. Fehler und länger verlorene Verbindungen bieten eine Rückkehr zur Mediathek, ohne fälschlich den Abbruch eines möglichen PC-Auftrags zu melden.
+
+## 0.1.54
+
+- Neutrales Folgepaket für die Prüfung des privaten Ein-Klick-Update-Pfads. Gespeicherte Gerätekopplungen werden weiterverwendet.
+- PC-Dienst prüft ältere TVs über die SDB-Gerätekennung, hält nach unklarem Installer-Abbruch eine Wiederherstellungssperre und protokolliert die zuletzt gemeldete Version ohne Sitzungstoken.
+- Windows-Autostart wählt einen einzelnen Node-Pfad, prüft die Konfigurationsdatei und beendet einen fehlenden Programmaufruf ohne störenden Script-Host-Dialog.
+
+## 0.1.53
+
+- Private Erstpakete zur einmaligen Update-Kopplung beider Tizen-2.4-Geräte. Gerätetokens bleiben außerhalb des Repositorys.
+
 ## 0.1.52
 
 - Filmografie auf Personenseiten: Die nächste Posterreihe folgt der tatsächlichen Höhe der aktuellen Reihe statt einem festen Abstand. Dreizeilige Titel, Jahr und Wiedergabestatus bleiben oberhalb der nächsten Poster. Regressionstests mit zwei langen Titeln, jeweils 16 Filmen und skaliertem Vorschaufenster ergänzt.
