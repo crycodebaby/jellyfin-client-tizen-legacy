@@ -58,3 +58,55 @@ test('Zwei Profile wechseln ohne Logout und erhalten getrennte Sitzungstoken', a
     assert.deepEqual(stored.map(p=>p.session.userId),['B']);
   } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('TV-Start und lange Rückkehr bieten gespeicherte Profile direkt an', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  let juliaStatus = 503;
+  try {
+    await page.addInitScript(serverUrl => {
+      const profile = name => ({ server: serverUrl, username: name, session: { userId: name, token: 'test-' + name, deviceId: 'tv-test' } });
+      localStorage.setItem('smairys.connection', JSON.stringify({ server: serverUrl, username: 'Alex' }));
+      localStorage.setItem('smairys.session', JSON.stringify(profile('Alex')));
+      localStorage.setItem('smairys.profiles', JSON.stringify([profile('Alex'), profile('Julia')]));
+      localStorage.setItem('smairys.motion', 'full');
+    }, base);
+    await page.route('**/Users/Alex', route => route.fulfill({ json: { Id: 'Alex', Name: 'Alex' } }));
+    await page.route('**/Users/Julia', route => route.fulfill({ status: juliaStatus, json: { Id: 'Julia', Name: 'Julia' } }));
+    await page.route('**/Items?*', route => route.fulfill({ json: { Items: [], StartIndex: 0, TotalRecordCount: 0 } }));
+    await page.goto(base);
+    assert.equal(await page.locator('#startup-intro').isVisible(), true);
+    await page.locator('#welcome-modal').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#welcome-title').textContent(), 'Willkommen, Alex');
+    assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'Alex');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('welcome-status').textContent.includes('Erneut versuchen'));
+    assert.equal(await page.locator('#profile-button-name').textContent(), 'Alex');
+    juliaStatus = 200;
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('welcome-title').textContent === 'Willkommen, Julia');
+    assert.equal(await page.locator('#profile-button-name').textContent(), 'Julia');
+    assert.equal(await page.locator('#welcome-profiles button').count(), 0);
+    const visibility = hidden => page.evaluate(value => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await page.clock.install();
+    await visibility(true);
+    await page.clock.fastForward(5000);
+    await visibility(false);
+    assert.equal(await page.locator('#startup-intro').isVisible(), false);
+    await visibility(true);
+    await page.clock.fastForward(5 * 60000);
+    await visibility(false);
+    assert.equal(await page.locator('#startup-intro').isVisible(), true);
+    await page.clock.fastForward(700);
+    assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'Julia');
+    await page.clock.fastForward(6000);
+    assert.equal(await page.locator('#welcome-modal').isVisible(), false);
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

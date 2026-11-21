@@ -2,13 +2,19 @@
 
 Beim Wechsel der Filmreihe blendet Modus Voll die neue aktive Reihe kurz richtungsabhängig ein; Reduziert nutzt ein kurzes Einblenden, Aus keine Animation. Die Navigation und der Fokus warten nicht auf das Animationsende. Die Darstellung und Leistung auf dem Ziel-TV sind noch zu prüfen.
 
-Die Oberfläche ist weiterhin eine Vorschau mit Beispieldaten. Die folgenden Funktionen wurden im Desktop-Browser geprüft; ihre Darstellung und Leistung auf dem Ziel-TV sind offen.
+Die folgenden Funktionen wurden im Desktop-Browser geprüft. Für die installierten Versionen und Geräteprüfungen gilt der [Tizen-Leitfaden](TIZEN_BUILD.md).
 
 ## Bewegungsmodi
 
 Im Verbindungsdialog stehen **Voll**, **Reduziert** und **Aus** zur Auswahl. Die Auswahl wird, soweit verfügbar, lokal gespeichert. Ohne gespeicherte Auswahl wird die Systemvorgabe berücksichtigt; wenn sie nicht zuverlässig ermittelt oder die Speicherung nicht gelesen werden kann, startet die App reduziert. Eine ausdrückliche Auswahl hat Vorrang. Navigation und sichtbarer Fokus ändern sich sofort und warten nicht auf Animationen.
 
 `motion.css` enthält die gemeinsamen Zeiten und die Modi. Voll nutzt kurze Bewegungen für Fokus, Seiten und Dialoge; reduziert beschränkt Bewegung und zeigt die Ladeanzeige statisch. Aus schaltet Animationen und Übergänge ab. CSS-Variablen werden nicht vorausgesetzt, CSS-Eigenschaften für ältere WebKit-Versionen sind zusätzlich mit Präfix angegeben. Das ersetzt keinen Test auf dem Fernseher.
+
+## Start und Rückkehr
+
+Beim Öffnen der TV-App erscheint das Logo im Modus Voll für rund 0,7 Sekunden, reduziert als kurze Blende und bei Aus ohne Intro. Eine Eingabe überspringt die Blende. Bei einer vom Fernseher gemeldeten Rückkehr aus dem Hintergrund erscheint das Intro nach mindestens fünf Minuten erneut. Wiedergabe und offene Dialoge haben Vorrang.
+
+Nach erfolgreicher automatischer Anmeldung zeigt die App kurz den Profilnamen. Bei mehreren gespeicherten Profilen desselben Servers öffnet sich ein Profilwähler. Nach sechs Sekunden ohne Eingabe bleibt das aktive Profil ausgewählt. Eine Eingabe hebt das Zeitlimit auf. Zurück schließt den Wähler. OK auf einem anderen Profil prüft dessen gespeicherte Sitzung beim Server. Bei einem Fehler bleibt das bisherige Profil angemeldet. Die Rückkehr aus dem Standby muss auf den Zielgeräten geprüft werden.
 
 ## Verbindungsprüfung
 
@@ -28,4 +34,8 @@ Die Ereignisse erfassen unter anderem DOM-Aktualisierungen und einen angefordert
 
 `npm run measure:navigation` misst 30 synthetische, abwechselnde Tastendrücke in einem Headless-Desktop-Chromium. In je einem isolierten Lauf lagen die synchronen Bearbeitungszeiten vor der Änderung bei durchschnittlich 0,28 ms, p95 0,30 ms und maximal 2,20 ms; danach bei durchschnittlich 0,10 ms, p95 0,20 ms und maximal 0,50 ms. Diese Einzelmessungen sind durch die Zeitauflösung begrenzt und weder ein belastbarer Leistungsvergleich noch eine Messung sichtbarer Bildausgabe, Seitenwechsel oder TV-Reaktionszeit.
 
-Der Versuch mit der installierten Tizen-CLI scheiterte weiterhin bei 80 % an `NoClassDefFoundError: org/eclipse/core/runtime/Plugin`; `sdb devices` zeigte bei der erneuten Prüfung kein Gerät, obwohl Apps2Samsung den TV anzeigt und die Netzwerkports erreichbar waren. Ein WGT-Build und eine Prüfung der Animationen, Fernbedienung, Speicherlast und Netzwerkabbruch auf dem Fernseher stehen aus.
+Die ältere lokale CLI hatte einen Eclipse-Klassenfehler. Der aktuelle Build verwendet die isolierte CLI aus dem [Tizen-Leitfaden](TIZEN_BUILD.md). Die Prüfung der jeweiligen Animationen, Fernbedienung, Speicherlast und Netzwerkabbrüche am TV bleibt eine eigene Abnahme.
+
+## Zurück-Pfeile und Player ab 0.1.49
+
+Der Fokusrahmen des runden Zurück-Pfeils erscheint sofort. Im Modus Voll wechselt der Hintergrund über 140 ms und der gedrückte Button wird kurz auf 97 % skaliert. Reduziert und Aus verwenden diese zusätzliche Bewegung nicht. Die Player-Zeitleiste aktualisiert sichtbare Zeit und Fortschritt alle 500 ms ohne Übergangsanimation. Beim Ausblenden des HUDs werden auch die oberen Aktionen verborgen. Untertitel erhalten bei sichtbarem HUD mehr Abstand zu den Wiedergabeaktionen.

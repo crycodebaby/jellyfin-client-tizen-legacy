@@ -4,8 +4,16 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## Nächste Geräteabnahme
 
+- [ ] Filmografie-Korrektur in 0.1.52 auf beiden Tizen-2.4-TVs prüfen (Update und Start bestätigt): Eine Person mit mindestens vier Filmreihen öffnen, zu einer Reihe mit dreizeiligem Filmtitel wechseln und sicherstellen, dass Jahr und Status das nächste Poster nicht überlagern. Vor- und zurückblättern.
+
+- [ ] 0.1.50 am TV prüfen. Einen Titel und einen Schauspielernamen im gemeinsamen Suchfeld suchen, zwischen Trefferreihen wechseln und aus einer Personenseite zur vorherigen Suchkarte zurückkehren.
+
+- [ ] 0.1.51 auf beiden Tizen-2.4-TVs aus Sitzabstand abnehmen. Installation und Start sind für beide Geräte bestätigt.
+
+- [ ] 0.1.49 auf Tizen prüfen. Zurück-Pfeile, HUD-Ausblendung, Zeitleiste rechts unten, Spulen per Zeitleiste und Clip-Einstieg rechts oben mit echten Medien abnehmen.
+
 - [ ] Version 0.1.44 am 75-Zoll-TV und 0.1.45 auf beiden Tizen-2.4-Geräten aus Sitzabstand prüfen. Zwei Genres kombinieren und die Treffer mit Jellyfin abgleichen. Suche, Filter und Fokus beim Zurückgehen prüfen. [Abnahmeplan](docs/TV_UX_ABNAHME.md).
-- [ ] Besetzung am Gerät prüfen. Randpfeile und Restzahl aus Sitzabstand erkennen, zwischen Person 5 und 6 wechseln und aus der Personenseite zur Ursprungskarte zurückkehren.
+- [ ] Vergrößerte Besetzungsporträts und Filmrollen aus Sitzabstand prüfen. Randpfeile und Restzahl erkennen, zwischen Person 5 und 6 wechseln und aus der Personenseite zur Ursprungskarte zurückkehren. Lange Namen und Rollen müssen vollständig im Dialog sichtbar bleiben.
 - [ ] Auf dem zweiten Tizen-2.4-TV prüfen, ob der Profilname im Startbanner nur in der Begrüßung erscheint.
 - [ ] Sammlungsvorschläge ausblenden, Gesehen-Badge mit Fortsetzungsposition und Profilnavigation am Gerät prüfen.
 - [ ] Weitere reale Medienformate, HLS-Suchvorgänge, Tonwechsel, Textuntertitel und Wiedergabeende prüfen.
@@ -13,8 +21,7 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## TV-UI und Bedienung
 
-- [ ] Personenseite neu gliedern: kompakte Lebensdaten, lesbare Kurzbiografie und eigene Filmsektion. Biografievorschau darf bei Ordnungszahlen nicht abbrechen.
-- [ ] Personenseite im schmaleren PC-Fenster und auf dem TV getrennt prüfen. Rückweg passend zum Ursprung beschriften.
+- [ ] Neue Personenseite mit Lebensdaten, Biografievorschau und Filmografie auf Tizen aus Sitzabstand abnehmen. Die Vorschau prüft 1080p, ein kleineres PC-Fenster und den Fokus aus Film und Suche.
 - [ ] Ladefokus bei verzögerter Antwort außerhalb der Filmübersicht und des Genredialogs prüfen, insbesondere in Sammlungen.
 - [ ] Offene Gestaltungspunkte anhand der [Fokus-Maps](docs/TV_FOCUS_MAPS.md) am Gerät abnehmen.
 
@@ -30,7 +37,7 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 - [ ] Passwort-Fallback und sichere Tokenablage auf Tizen prüfen.
 - [ ] Profilbilder anbinden und gespeicherte Profile gezielt entfernen können.
-- [ ] Update-Dienst und Versionsanzeige untersuchen. Der Gerätebetrieb nutzt private Apps2Samsung-Updates.
+- [ ] Update-Dienst am PC einrichten und ein echtes Folgeupdate auf Tizen 2.4 und Tizen 9 abnehmen. Download-Fokus, Rückkehr zu Start, Profilerhalt, Standby und Windows-Anmeldung prüfen. [TV-Updates](docs/TV_UPDATES.md).
 - [ ] Plattformunabhängige Geräteprofile und mobile Oberfläche vorbereiten.
 
 ## Clips, Fernzugriff und Serverumzug

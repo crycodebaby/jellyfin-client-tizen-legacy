@@ -6,6 +6,13 @@ Für aktuelle Funktionen gilt der [Projektkontext](PROJECT_CONTEXT.md). Änderun
 
 | Version | Web-Build | Installation und Start | Nutzerabnahme |
 | --- | --- | --- | --- |
+| 0.1.52 | 31 Laufzeitdateien im Web-Build und in beiden signierten WGTs abgeglichen. Jeweils beide XML-Signaturen kryptografisch geprüft | Am 22.11.2026 auf beiden Tizen-2.4-TVs durch Apps2Samsung als Update installiert und gestartet | 14 relevante Tests bestanden. Dreizeilige Titel und Metadaten in der Personenfilmografie lokal geprüft; Sichtprüfung am TV offen |
+| 0.1.51 | Signierte Pakete auf beiden Geräten mit 31 Laufzeitdateien und beiden XML-Signaturen geprüft | Auf beiden Tizen-2.4-TVs durch Apps2Samsung installiert und gestartet | Drei Startseitentests bestanden. Sichtprüfung ohne Schauspielertipp am TV offen |
+| 0.1.50 | 31 Laufzeitdateien im Tizen-Web-Build abgeglichen. Neutrales WGT erstellt | Installation offen | 193 Tests ohne Auslassungen bestanden. Gemeinsame Suche, Rückweg, Personenblättern, getrennte Fehler und verspätete Antworten simuliert geprüft |
+| 0.1.49 | 31 Laufzeitdateien durch Tizen-Web-Build geprüft. Signiertes WGT und beide XML-Signaturen geprüft | Auf dem zweiten Tizen-2.4-TV durch Apps2Samsung installiert und gestartet. Erster TV war ausgeschaltet und bleibt auf 0.1.47 | Vollständiger Lauf mit 192 bestandenen Tests. Danach drei gezielte Player-, Tonwechsel- und Cliptests einschließlich fehlender Dauer und HUD-Ausblendung bestanden. Echte Medien am Gerät offen |
+| 0.1.48 | 31 Laufzeitdateien im aktuellen Web-Build und im signierten WGT abgeglichen. Beide XML-Signaturen kryptografisch geprüft | Auf dem zweiten Tizen-2.4-TV installiert und durch Apps2Samsung gestartet | Besetzungsleiste und Personenseite am Gerät offen. Vorheriger Verhaltenstest mit 192 bestandenen Tests |
+| 0.1.47 | Neutraler und synthetisch gekoppelter Web-Build mit je 31 Laufzeitdateien geprüft. Neutrales WGT erstellt. Freigabe, Erweiterung und Rücknahme im lokalen Testordner geprüft | Neutrales WGT auf dem ersten Tizen-2.4-TV installiert und per Apps2Samsung gestartet. Beide XML-Signaturen und 31 unveränderte Laufzeitdateien geprüft | Intro und Profil am Gerät offen. Ein-Klick-Ablauf in der Vorschau simuliert |
+| 0.1.46 | 30 Laufzeitdateien geprüft, beide XML-Signaturen validiert | Apps2Samsung bestätigte Update und Start auf dem ersten Tizen-2.4-TV | Lesbarkeit, Rückkehr aus Standby und Profilwahl noch am Gerät zu prüfen |
 | 0.1.45 | 27 Laufzeitdateien und beide XML-Signaturen geprüft | Apps2Samsung bestätigte Update und Start auf beiden Tizen-2.4-Geräten. Zuvor waren dort 0.1.43 und 0.1.39 dokumentiert | Filme, Genre, Besetzung und Startbanner noch abzunehmen |
 | 0.1.44 (`tv-v0.1.44`) | 27 Laufzeitdateien stimmen mit dem markierten Git-Stand überein. Autoren- und Distributor-Signatur kryptografisch validiert | Apps2Samsung bestätigte das Update und den Start auf dem 75-Zoll-Neo-QLED mit Tizen 9.0. Dasselbe Zertifikatspaar wie beim vorherigen Update | Filme, Genre und Besetzung am TV noch abzunehmen |
 | 0.1.43 | 27 Laufzeitdateien geprüft, beide XML-Signaturen kryptografisch validiert | Apps2Samsung bestätigte Update und Start auf dem Tizen-2.4-TV und auf dem 75-Zoll-Neo-QLED | Anmeldung am Neo QLED bestätigt. Gesehen-Status und Sammlungsvorschlag noch abzunehmen |
@@ -29,12 +36,12 @@ Voraussetzungen für den hier geprüften Windows-Weg sind Node.js, 7-Zip und ein
 & .\scripts\build-web.ps1 -TizenCliPath '.\.build\tizen-6-cli\tools\ide\bin\tizen.bat'
 ```
 
-Der Build vergleicht Dateiliste und SHA-256-Werte mit den vorgesehenen Laufzeitdateien. Das Ergebnis in `.build/runtime/.buildResult` ist der Eingang zur Paketierung. Bei der älteren lokalen CLI trat im Web-Builder ein Eclipse-Klassenfehler auf. Den geprüften isolierten Build bevorzugen.
+Der Build vergleicht Dateiliste und SHA-256-Werte mit den vorgesehenen Laufzeitdateien. Der erste gekoppelte TV-Build verwendet für die Geräte-Vorgaben den über [TV_UPDATES.md](TV_UPDATES.md) beschriebenen privaten Eingabeparameter und verifiziert diese Variante. Das Ergebnis in `.build/runtime/.buildResult` ist der Eingang zur Paketierung. Bei der älteren lokalen CLI trat im Web-Builder ein Eclipse-Klassenfehler auf. Den geprüften isolierten Build bevorzugen.
 
 ## Paketierung und Geräteinstallation
 
 1. Die **Dateien im** geprüften Build-Ordner als ZIP mit Endung `.wgt` unter `.build/tv-package/` paketieren. `config.xml` muss im Archiv auf oberster Ebene liegen. Paket- und App-ID beim Update beibehalten.
-2. Falls nötig, eine bereits geprüfte private, editierbare Servervorgabe ausschließlich in der Paket-Arbeitskopie ergänzen. Keine Passwörter und Tokens ins Paket übernehmen. Der veröffentlichbare Quellstand bleibt neutral.
+2. Falls nötig, eine bereits geprüfte private, editierbare Servervorgabe ausschließlich in der Paket-Arbeitskopie ergänzen. Der veröffentlichbare Quellstand bleibt neutral. Ein privates Erstpaket für TV-Updates enthält ausschließlich das gerätegebundene Update-Token nach dem Ablauf in [TV_UPDATES.md](TV_UPDATES.md). Jellyfin-Zugangsdaten gehören in kein Paket.
 3. Ziel-TV im Entwicklermodus und über die Debugverbindung identifizieren. Apps2Samsung verwendet ein passendes Samsung-Zertifikat, signiert eine Kopie für die Installation und kann die App anschließend starten. Bei der Installation die bestehende App samt Daten erhalten.
 4. Build, Paketinhalt, Ergebnis der Signierung, Installation, Start und Nutzerabnahme getrennt festhalten. Signaturdateien im Archiv allein beweisen weder die Gültigkeit der Zertifikatskette noch die Gerätekompatibilität.
 

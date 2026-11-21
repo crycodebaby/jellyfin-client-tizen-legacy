@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
+const { pairedDefaults } = require('./update-pairing.cjs');
 const build = path.join(root, '.build');
 const runtime = path.join(build, 'runtime');
 const result = path.join(runtime, '.buildResult');
@@ -33,8 +34,11 @@ if (JSON.stringify(expected) !== JSON.stringify(actual)) {
   throw new Error('Build-Ergebnis enthält fehlende oder zusätzliche Dateien.');
 }
 for (const file of expected) {
-  const digest = (name) => crypto.createHash('sha256').update(fs.readFileSync(name)).digest('hex');
-  if (digest(path.join(root, file)) !== digest(path.join(result, file))) {
+  const digest = (content) => crypto.createHash('sha256').update(content).digest('hex');
+  const source = fs.readFileSync(path.join(root, file));
+  const expectedContent = file === 'device-defaults.js' && process.env.SMAIRYS_UPDATE_PAIRING
+    ? pairedDefaults(source.toString('utf8'), process.env.SMAIRYS_UPDATE_PAIRING) : source;
+  if (digest(expectedContent) !== digest(fs.readFileSync(path.join(result, file)))) {
     throw new Error(`Build-Datei unterscheidet sich vom Quellstand: ${file}`);
   }
 }

@@ -241,8 +241,9 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
   let detailDelay;
   const people = Array.from({ length: 12 }, (_, index) => ({
     Id: 'person-' + (index + 1),
-    Name: index === 0 ? 'Alex Beispiel' : (index === 4 ? 'Alexandra Maria von Beispielstein' : 'Person ' + (index + 1)),
+    Name: index === 0 ? 'Alex Beispiel' : (index === 4 ? 'Alexandra Maria von Beispielstein und Musterhausen' : 'Person ' + (index + 1)),
     Type: 'Actor',
+    Role: index === 0 ? 'Kommissar Beispiel' : '',
     PrimaryImageTag: index === 1 ? undefined : 'portrait'
   }));
   const movie = { Id: 'movie-1', Name: 'Film A', Overview: 'Beschreibung', ImageTags: {}, People: people };
@@ -252,7 +253,7 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
       if (detailDelay) { await detailDelay; }
       return route.fulfill({ json: { ...movie, UserData: { IsFavorite: favorite } } });
     });
-    await page.route('**/Users/user/Items/person-1', (route) => route.fulfill({ json: { Id: 'person-1', Name: 'Alex Beispiel', PremiereDate: '1940-01-01T00:00:00Z', EndDate: '2020-05-03T00:00:00Z', ImageTags: { Primary: 'portrait' } } }));
+    await page.route('**/Users/user/Items/person-1', (route) => route.fulfill({ json: { Id: 'person-1', Name: 'Alex Beispiel', PremiereDate: '1940-01-01T00:00:00Z', EndDate: '2020-05-03T00:00:00Z', ImageTags: { Primary: 'portrait' }, ProductionLocations: ['Beispielstadt'], Overview: 'Am 26. November ging es zum ersten Mal vor die Kamera. ' + 'Die Dreharbeiten führten durch mehrere europäische Städte. '.repeat(20) } }));
     await page.route('**/Users/user/Items/person-11', (route) => route.fulfill({ json: people[10] }));
     await page.route('**/Users/user/FavoriteItems/movie-1', (route) => { favorite = route.request().method() === 'POST'; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ IsFavorite: favorite }) }); });
     await page.route('**/Persons?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: [{ Id: 'person-1', Name: 'Alex Beispiel', ImageTags: { Primary: 'portrait' } }], StartIndex: 0, TotalRecordCount: 1 }) }));
@@ -265,6 +266,14 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.waitForSelector('[data-movie-id="movie-1"]');
     await page.locator('[data-movie-id="movie-1"]').click();
     await page.waitForSelector('#cast-list [data-actor-id="person-1"]');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'detail-close');
+    const backBounds = await page.locator('#detail-close').boundingBox();
+    const artworkBounds = await page.locator('#detail-art').boundingBox();
+    assert.ok(backBounds.y + backBounds.height < artworkBounds.y, 'Zurück-Symbol bleibt außerhalb des Posters');
+    assert.equal(await page.locator('#detail-close').textContent(), '');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
     assert.equal(await page.locator('#detail-kicker').textContent(), '');
     assert.match(await page.locator('#cast-list img').first().getAttribute('src'), /person-1\/Images\/Primary/);
     assert.equal(await page.locator('#cast-list [data-actor-id="person-2"] img').count(), 0);
@@ -272,10 +281,15 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     assert.equal(await page.locator('#cast-status').textContent(), '');
     assert.equal(await page.locator('#cast-prev').isVisible(), false);
     assert.equal(await page.locator('#cast-next').isVisible(), true);
-    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 7');
+    assert.equal(await page.locator('#cast-remaining').textContent(), '+7');
     const lastCard = await page.locator('#cast-list .cast-card').last().boundingBox();
     const nextArrow = await page.locator('#cast-next').boundingBox();
     assert.ok(nextArrow.x > lastCard.x + lastCard.width);
+    const panelBounds = await page.locator('.detail-panel').boundingBox();
+    assert.ok(nextArrow.x + nextArrow.width < panelBounds.x + panelBounds.width);
+    assert.equal(await page.locator('#cast-list .cast-role').first().textContent(), 'Kommissar Beispiel');
+    assert.equal(await page.locator('#cast-list .cast-role').nth(1).textContent(), '');
+    await page.screenshot({ path: '.build/cast-rail-preview.png' });
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-1');
@@ -285,12 +299,13 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     const castName = await page.locator('#cast-focused-name').boundingBox();
     const castRemaining = await page.locator('#cast-remaining').boundingBox();
     assert.ok(castName.y >= castRemaining.y + castRemaining.height);
+    assert.ok(castName.y + castName.height < panelBounds.y + panelBounds.height, 'Voller Name bleibt im Dialog sichtbar: ' + JSON.stringify({ castName, panelBounds }));
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-6');
     assert.equal(await page.locator('#cast-focused-name').isVisible(), false);
     assert.equal(await page.locator('#cast-prev').isVisible(), true);
     assert.equal(await page.locator('#cast-next').isVisible(), true);
-    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 2');
+    assert.equal(await page.locator('#cast-remaining').textContent(), '+2');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-5');
     for (let index = 0; index < 8; index += 1) { await page.keyboard.press('ArrowRight'); }
@@ -333,9 +348,27 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.waitForSelector('#section-cards [data-movie-id="movie-1"]');
     await page.waitForFunction(() => document.getElementById('person-facts').textContent.includes('1940'));
     assert.equal(await page.locator('#person-hero').isVisible(), true);
-    assert.match(await page.locator('#person-facts').textContent(), /† mit 80 Jahren/);
-    assert.match(await page.locator('#person-count').textContent(), /1 Film.*in deiner Mediathek/);
+    assert.match(await page.locator('#person-facts').textContent(), /mit 80 Jahren/);
+    assert.equal(await page.locator('#person-count').textContent(), '1 Film');
+    const heading = await page.locator('#person-filmography').boundingBox();
+    const movieCard = await page.locator('#section-cards [data-movie-id="movie-1"]').boundingBox();
+    assert.ok(movieCard.y > heading.y + heading.height);
+    assert.match(await page.locator('#person-bio').textContent(), /Am 26\. November/);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'person-read');
+    await page.keyboard.press('Enter');
+    await page.locator('#person-reading').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await page.locator('#person-reading-text').evaluate((element) => element.scrollTop > 0));
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'person-read');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'movie-1');
     await page.screenshot({ path: '.build/person-page-preview.png' });
+    await page.setViewportSize({ width: 1385, height: 1006 });
+    const compact = await page.locator('#section-cards [data-movie-id="movie-1"]').boundingBox();
+    assert.ok(compact.x >= 0 && compact.y + compact.height < 1006 && compact.x + compact.width < 1385);
+    await page.setViewportSize({ width: 1920, height: 1080 });
     await page.locator('#actor-back').click();
     await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'person-1');
     await page.keyboard.press('Escape');
@@ -343,7 +376,7 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.waitForSelector('[data-movie-id="movie-1"]');
     await page.locator('[data-page="filme"]').click();
     await page.locator('#discover-search').click();
-    assert.equal(await page.locator('#search-mode').textContent(), 'Filme');
+    assert.equal(await page.locator('#search-mode').textContent(), 'Alle');
     await page.locator('#search-mode').click();
     await page.locator('#search-input').fill('Alex');
     await page.waitForSelector('#section-cards [data-actor-id="person-1"]');
@@ -351,8 +384,10 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.waitForSelector('[data-movie-id="movie-1"]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#search-input').isVisible(), true);
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-1');
+    assert.equal(await page.locator('#search-input').inputValue(), 'Alex');
     await page.locator('#search-mode').click();
-    assert.equal(await page.locator('#search-mode').textContent(), 'Filme');
+    assert.equal(await page.locator('#search-mode').textContent(), 'Alle');
     await page.locator('#search-input').fill('Film');
     await page.locator('#search-input').evaluate((input) => { input.focus(); input.setSelectionRange(1, 1); });
     await page.keyboard.press('ArrowRight');

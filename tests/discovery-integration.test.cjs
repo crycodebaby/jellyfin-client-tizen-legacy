@@ -46,7 +46,8 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.goto(base + '/?preview=1');
     await page.locator('#profile-button').click(); await page.locator('#settings-open').click(); await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
     await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test'); await page.locator('#auth-password').fill('password'); await page.locator('#auth-submit').click();
-    await page.locator('[data-page="start"]').click(); await page.locator('#home-latest [data-movie-id="latest0"]').waitFor();
+    await page.locator('[data-page="start"]').click(); await page.locator('#home-latest [data-movie-id="latest0"]').waitFor({ state: 'attached' });
+    await page.locator('#home-shortcut-latest').click();
     assert.ok(requests.some(r => r.sort === 'DateCreated' && r.start === '0'));
     await page.locator('#home-latest [data-movie-id="latest0"]').click();
     await page.waitForFunction(() => document.getElementById('detail-metadata').textContent === '2020 · 2 Std. · Endet um 01:30 Uhr · Action · Drama');
@@ -262,6 +263,108 @@ test('Genre-Raster behält beim Laden den Fokus und stellt ihn nach einer Wieder
     assert.equal(nextPageAttempts, 2);
   } finally {
     failInitial(); finishInitialRetry();
+    await browser.close(); await new Promise(resolve => server.close(resolve));
+  }
+});
+
+
+test('Gemeinsame Suche zeigt Filme und Schauspieler, blättert Personen und erhält den Rückweg', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let failActors = false, failMovies = false;
+  let releaseSlow;
+  const slow = new Promise(resolve => { releaseSlow = resolve; });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.route('**/Users/AuthenticateByName', r => r.fulfill({ json: { AccessToken: 'test', User: { Id: 'viewer', Name: 'Vorschau' } } }));
+    await page.route('**/Users/viewer/Items/*', r => {
+      const id = new URL(r.request().url()).pathname.split('/').pop();
+      return r.fulfill({ json: { Id: id, Name: id.startsWith('actor') ? 'Clint Beispiel' : 'Film Beispiel', Overview: 'Eine Biografie aus den lokalen Testdaten.' } });
+    });
+    await page.route('**/Items?*', r => {
+      const query = new URL(r.request().url()).searchParams;
+      if (query.has('searchTerm') && failMovies) return r.fulfill({ status: 503 });
+      return r.fulfill({ json: { Items: [{ Id: 'movie1', Name: 'Film Beispiel', ProductionYear: 1971, ImageTags: { Primary: 'poster' } }], StartIndex: Number(query.get('startIndex') || 0), TotalRecordCount: 1 } });
+    });
+    await page.route('**/Persons?*', async r => {
+      const query = new URL(r.request().url()).searchParams;
+      const term = query.get('searchTerm');
+      if (term === 'Slow') await slow;
+      const start = Number(query.get('startIndex') || 0);
+      const total = term === 'Fast' ? 1 : 7;
+      if (failActors) return r.fulfill({ status: 503 });
+      try {
+        await r.fulfill({ json: { Items: Array.from({ length: Math.min(5, total - start) }, (_, i) => ({
+          Id: 'actor' + (start + i), Name: (term === 'Fast' ? 'Fast' : 'Clint Beispiel') + ' ' + (start + i + 1), ImageTags: { Primary: 'portrait' }
+        })), StartIndex: start, TotalRecordCount: total } });
+      } catch (error) { if (term !== 'Slow') throw error; }
+    });
+    await page.route('**/Images/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320"><rect width="240" height="320" fill="#735d49"/><circle cx="120" cy="85" r="48" fill="#d8b99c"/><path d="M28 320V210a92 92 0 0 1 184 0v110" fill="#26333e"/></svg>' }));
+    await page.goto(base + '/?preview=1');
+    await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
+    await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
+    await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Vorschau');
+    await page.locator('#auth-password').fill('test'); await page.locator('#auth-submit').click();
+    await page.locator('[data-page="filme"]').click(); await page.locator('#discover-search').click();
+    await page.locator('#search-input').fill('East');
+    await page.locator('#search-actors [data-actor-id="actor0"]').waitFor();
+    await page.locator('#section-cards [data-movie-id="movie1"]').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'movie1');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'actor0');
+    const actorsBox = await page.locator('#search-actors').boundingBox();
+    const filmBox = await page.locator('#section-cards').boundingBox();
+    assert.ok(actorsBox.y >= filmBox.y + filmBox.height);
+    assert.ok(actorsBox.y + actorsBox.height < 1080);
+    await page.screenshot({ path: '.build/combined-search-preview.png' });
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'actor5');
+    await page.keyboard.press('Enter');
+    await page.locator('#person-name').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'actor5');
+    assert.equal(await page.locator('#search-input').inputValue(), 'East');
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'actor4');
+    failActors = true;
+    await page.locator('#search-input').fill('Retry');
+    await page.locator('#search-actors-retry').waitFor();
+    assert.equal(await page.locator('#section-cards [data-movie-id]').count(), 1);
+    failActors = false;
+    await page.locator('#search-actors-retry').click();
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-actor-id') === 'actor0');
+    failMovies = true;
+    await page.locator('#search-input').fill('ActorOnly');
+    await page.locator('#search-actors [data-actor-id="actor0"]').waitFor();
+    await page.waitForFunction(() => document.getElementById('empty-state').textContent === 'Suche fehlgeschlagen.');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'actor0');
+    const onlyActors = await page.locator('#search-actors-section').boundingBox();
+    assert.ok(onlyActors.y < 600, 'Ohne Filmantwort rücken die Schauspieler nach oben');
+    await page.keyboard.press('Enter');
+    await page.locator('#person-name').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'actor0');
+    assert.equal(await page.locator('#empty-state').textContent(), 'Suche fehlgeschlagen.');
+    failMovies = false;
+    await page.locator('#search-input').fill('Slow');
+    await page.waitForRequest(r => r.url().includes('/Persons?') && new URL(r.url()).searchParams.get('searchTerm') === 'Slow');
+    await page.locator('#search-input').fill('Fast');
+    await page.waitForFunction(() => document.getElementById('search-actors-count').textContent === '1');
+    releaseSlow();
+    await page.locator('#search-actors').evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
+    assert.equal(await page.locator('#search-actors .media-card').count(), 1);
+    assert.match(await page.locator('#search-actors').textContent(), /Fast/);
+    await page.locator('#search-input').fill('');
+    assert.equal(await page.locator('#search-actors-section').isVisible(), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    releaseSlow();
     await browser.close(); await new Promise(resolve => server.close(resolve));
   }
 });

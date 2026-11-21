@@ -5,9 +5,10 @@ const root = path.resolve(__dirname, '..');
 
 function runtimeFiles() {
   return [
-    'LICENSE', 'config.xml', 'index.html', 'styles.css', 'motion.css', 'app.js', 'banner-texts.js', 'diagnostics.js', 'jellyfin-http.js', 'jellyfin-client.js', 'companion-tv.js', 'device-defaults.js', 'playback.js', 'avplay-adapter.js', 'clip-selection.js',
-    'branding/config.js', 'branding/app-icon.png', 'branding/tv-icon.png',
+    'LICENSE', 'config.xml', 'index.html', 'styles.css', 'motion.css', 'app.js', 'banner-texts.js', 'diagnostics.js', 'jellyfin-http.js', 'jellyfin-client.js', 'companion-tv.js', 'updater-tv.js', 'device-defaults.js', 'playback.js', 'avplay-adapter.js', 'clip-selection.js',
+    'branding/config.js', 'branding/app-icon.png', 'branding/tv-mark.png', 'branding/tv-icon.png',
     'assets/duo.svg', 'assets/hero-landscape.svg', 'assets/portrait.svg',
+    'assets/home-latest.jpg', 'assets/home-classics.jpg',
     'assets/poster-collection.svg', 'assets/poster-dunes.svg', 'assets/poster-horizon.svg',
     'assets/poster-night.svg', 'assets/poster-orbit.svg', 'assets/poster-tide.svg'
   ];

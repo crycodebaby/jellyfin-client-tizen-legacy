@@ -268,8 +268,10 @@ test('Startseite fokussiert nach Anmeldung keine verborgenen Beispieltitel', asy
     await page.evaluate(() => window.testClient.movies[0](null, [{id:'one',title:'Film',description:'',imageUrl:''}], 1));
     await page.locator('[data-page="start"]').click();
     await page.keyboard.press('ArrowRight');
-    assert.equal(await page.locator(':focus').getAttribute('data-action'), 'connection');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
     await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
+    await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('data-action'), 'connection');
     assert.equal(await page.locator('#home-cards .is-focused').count(), 0);
     await page.keyboard.press('Enter');

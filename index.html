@@ -10,9 +10,20 @@
 </head>
 <body>
   <div id="app" class="motion-reduced">
+    <div id="startup-intro" class="startup-intro" style="display:none" aria-hidden="true">
+      <img src="branding/tv-mark.png" alt="">
+      <p id="startup-brand"></p>
+    </div>
+    <section id="welcome-modal" class="modal-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <div class="welcome-panel">
+        <h1 id="welcome-title"></h1>
+        <div id="welcome-profiles" class="welcome-profiles"></div>
+        <p id="welcome-status" class="welcome-status" role="status"></p>
+      </div>
+    </section>
     <section id="login-view" class="login-view" style="display:none" aria-labelledby="login-heading">
       <div class="login-frame">
-        <header class="login-brand"><img src="branding/app-icon.png" alt=""><span><span id="login-brand-main">SMAIRYS</span><span id="login-brand-sub">MEDIATHEK</span></span></header>
+        <header class="login-brand"><img src="branding/tv-mark.png" alt=""><span><span id="login-brand-main">SMAIRYS</span><span id="login-brand-sub">MEDIATHEK</span></span></header>
         <div class="login-content">
           <div class="login-main">
             <h1 id="login-heading">Willkommen.</h1>
@@ -39,7 +50,7 @@
     </section>
     <aside class="sidebar" aria-label="Hauptnavigation">
       <div class="brand">
-        <img src="branding/app-icon.png" alt="" class="brand-symbol">
+        <img src="branding/tv-mark.png" alt="" class="brand-symbol">
         <div class="brand-name"><span id="brand-name-main">SMAIRYS</span><span id="brand-name-sub" class="brand-sub">MEDIATHEK</span></div>
       </div>
       <nav id="navigation" aria-label="Bereiche">
@@ -55,7 +66,7 @@
       <header class="topbar">
         <span id="preview-label" class="preview-label"><span></span>VORSCHAU · BEISPIELDATEN</span>
         <h1 id="discover-heading" class="discover-heading" style="display:none">Filme</h1>
-        <button id="actor-back" class="action-button action-secondary" type="button" data-zone="profile" data-action="actor-back" style="display:none">Zurück zur Suche</button>
+        <button id="actor-back" class="back-icon" type="button" data-zone="profile" data-action="actor-back" style="display:none" aria-label="Zurück zur Suche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
         <div id="library-filters" class="library-filters" role="group" aria-label="Suche und Filmfilter" style="display:none">
           <button id="discover-search" class="action-button action-secondary discover-search" type="button" data-zone="favorites-filter" data-action="discover-search" aria-label="Filme und Personen suchen" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg>Suche</button>
           <button id="favorites-filter" class="action-button action-secondary filter-choice" type="button" data-zone="favorites-filter" data-action="favorites-filter" data-caption="Status" style="display:none">Alle Filme</button>
@@ -66,6 +77,8 @@
           <button id="filter-reset" class="action-button action-secondary filter-reset" type="button" data-zone="favorites-filter" data-action="filter-reset" aria-label="Filter zurücksetzen" title="Filter zurücksetzen" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.8 10a8 8 0 1 1 1.8 7.3"/></svg></button>
         </div>
         <button id="profile-button" class="profile-button" type="button" data-zone="profile" data-action="connection" aria-label="Profil und Einstellungen öffnen"><span id="brand-avatar" class="profile-avatar">S</span><span class="profile-label"><span id="profile-button-name">Profil</span><span id="profile-connect" class="profile-connect">Smairys Connect nutzen</span></span><svg class="profile-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        <button id="app-update" class="app-update" type="button" data-zone="profile" data-action="app-update" aria-label="Update installieren" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span aria-hidden="true">Update installieren</span></button>
+        <p id="app-update-status" class="app-update-status" role="status" style="display:none"></p>
         <p id="focused-filter-value" class="focused-filter-value" aria-hidden="true"></p>
       </header>
 
@@ -90,18 +103,30 @@
             <div class="home-welcome-actions">
               <button id="home-collection" class="home-collection action-button action-secondary" type="button" data-zone="home-collection" data-action="home-collection" style="display:none"></button>
               <button id="home-collection-dismiss" class="home-collection-dismiss action-button action-secondary" type="button" data-zone="home-collection" data-action="home-collection-dismiss" aria-label="Sammlungsvorschlag ausblenden" title="Sammlungsvorschlag ausblenden" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-              <button id="home-actor" class="home-collection action-button action-secondary" type="button" data-zone="home-collection" data-action="home-actor" style="display:none"></button>
             </div>
           </div>
-          <section class="home-rail"><h2>Weiterschauen</h2><p id="home-resume-status" class="home-status" aria-live="polite"></p><div id="home-resume" class="cards"></div></section>
-          <section class="home-rail"><h2>Zuletzt hinzugefügt</h2><p id="home-latest-status" class="home-status" aria-live="polite"></p><div id="home-latest" class="cards"></div></section>
-          <section class="home-rail"><h2>Zuletzt gesehen</h2><p id="home-recent-status" class="home-status" aria-live="polite"></p><div id="home-recent" class="cards"></div></section>
+          <section class="home-rail"><h2>Weiterschauen <span class="rail-count"></span></h2><p id="home-resume-status" class="home-status" aria-live="polite"></p><div id="home-resume" class="cards"></div></section>
+          <div id="home-shortcuts" class="home-shortcuts" role="group" aria-label="Filmauswahl">
+            <button id="home-shortcut-latest" class="home-shortcut home-shortcut-latest" type="button" data-zone="home-shortcuts" data-action="home-shortcut-latest"><span class="home-shortcut-title">Zuletzt hinzugefügt</span><span id="home-shortcut-latest-note" class="home-shortcut-note" aria-live="polite"></span><span class="home-shortcut-art" aria-hidden="true"></span></button>
+            <button id="home-shortcut-classics" class="home-shortcut home-shortcut-classics" type="button" data-zone="home-shortcuts" data-action="home-shortcut-classics"><span class="home-shortcut-title">Old but Gold</span><span class="home-shortcut-note">Bis einschließlich 2007</span><span class="home-shortcut-art" aria-hidden="true"></span></button>
+          </div>
+          <section id="home-latest-section" class="home-rail" style="display:none"><h2>Zuletzt hinzugefügt <span class="rail-count"></span></h2><p id="home-latest-status" class="home-status" aria-live="polite"></p><div id="home-latest" class="cards"></div></section>
+          <section class="home-rail"><h2>Zuletzt gesehen <span class="rail-count"></span></h2><p id="home-recent-status" class="home-status" aria-live="polite"></p><div id="home-recent" class="cards"></div></section>
         </div>
       </section>
 
       <section id="section-view" class="section-view" aria-live="polite" style="display:none">
-        <div id="person-hero" class="person-hero" style="display:none"><div id="person-image" class="person-image"></div><div class="person-copy"><p class="person-kicker">VOR DER KAMERA</p><h1 id="person-name"></h1><p id="person-facts"></p><p id="person-line"></p><p id="person-bio"></p><p id="person-count"></p></div></div>
+        <div id="person-hero" class="person-hero" style="display:none">
+          <div id="person-image" class="person-image" aria-hidden="true"></div>
+          <div class="person-copy"><h1 id="person-name"></h1><dl id="person-facts"></dl></div>
+          <div id="person-story" class="person-story" hidden>
+            <p id="person-bio"></p><p id="person-line"></p>
+            <button id="person-read" class="action-button action-secondary" type="button" data-zone="person" data-action="person-read" aria-haspopup="dialog" hidden>Biografie lesen</button>
+          </div>
+        </div>
+        <div id="person-filmography" class="person-filmography" hidden><h2>In deiner Mediathek</h2><span id="person-count"></span></div>
         <div class="page-heading"><p class="section-kicker">DEINE MEDIATHEK</p><h1 id="page-title"></h1><p id="page-description"></p></div>
+        <div class="classics-heading" id="classics-heading" style="display:none"><h1>Old but Gold</h1><p>Bis einschließlich 2007</p><button id="classics-back" class="action-button action-secondary" type="button" data-zone="classics-back" data-action="classics-back">Zurück zu Start</button></div>
         <div id="collection-heading" class="collection-heading" style="display:none">
           <h1 id="collection-heading-title"></h1>
           <button id="collection-next" class="action-button action-secondary" type="button" data-zone="collection-next" data-action="movie-detail" style="display:none"></button>
@@ -119,6 +144,13 @@
         <div id="section-cards" class="cards" aria-label="Beispieltitel"></div>
         <p id="empty-state" class="empty-state" style="display:none"></p>
         <button id="movie-retry" class="action-button action-secondary movie-retry" type="button" data-zone="movie-retry" data-action="movie-retry" style="display:none">Erneut versuchen</button>
+        <section id="search-actors-section" class="search-actors-section" aria-labelledby="search-actors-heading" style="display:none">
+          <h2 id="search-actors-heading">Schauspieler <span id="search-actors-count"></span></h2>
+          <p id="search-actors-status" role="status"></p>
+          <div id="search-actors" class="cards"></div>
+          <span id="search-actors-edge" class="search-actors-edge" aria-hidden="true"></span>
+          <button id="search-actors-retry" class="action-button action-secondary" type="button" data-zone="search-actors-retry" data-action="search-actors-retry" style="display:none">Erneut versuchen</button>
+        </section>
         <div id="people-section" class="people-section" style="display:none"><h2>Darsteller entdecken</h2><div id="people-cards" class="cards people-cards" aria-label="Beispielpersonen"></div></div>
       </section>
     </main>
@@ -198,19 +230,29 @@
       </div>
     </div>
 
+    <div id="person-reading" class="modal-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="person-reading-title">
+      <div class="modal-panel person-reading-panel">
+        <h2 id="person-reading-title"></h2>
+        <div id="person-reading-text" class="reading-text" role="region" aria-label="Biografie"></div>
+        <button id="person-reading-close" class="back-icon" type="button" data-zone="person-reading" data-action="person-reading-close" aria-label="Zurück zur Person"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+      </div>
+    </div>
+
     <div id="detail-modal" class="modal-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-      <div class="modal-panel detail-panel">
+      <div class="modal-panel detail-panel"><button id="detail-close" class="back-icon" type="button" data-zone="detail" data-action="close-detail" aria-label="Zurück zur Filmauswahl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
         <div id="detail-background" class="detail-background"><img id="detail-backdrop" alt="" style="display:none"><div class="detail-background-shade"></div></div>
         <div id="detail-art" class="detail-art"><img id="detail-poster" alt="" style="display:none"></div>
-        <div id="detail-copy" class="detail-copy"><p id="detail-kicker" class="section-kicker">BEISPIELTITEL · VORSCHAU</p><div id="detail-text-scroll"><h2 id="detail-title"></h2><p id="detail-metadata" class="detail-metadata"></p><p id="detail-description"></p></div><p id="detail-scroll-hint" style="display:none">↑ ↓ Text bewegen</p><div class="modal-actions"><button id="play-button" class="action-button action-primary" type="button" data-zone="detail" data-action="play-movie" style="display:none">▶ Abspielen</button><button id="trailer-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="play-trailer" style="display:none">Trailer</button><button id="detail-clips" class="action-button action-secondary" type="button" data-zone="detail" data-action="clips-open" style="display:none">Meine Clips</button><button id="save-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="save">Merken</button><button id="detail-read" class="action-button action-secondary" type="button" data-zone="detail" data-action="detail-read" style="display:none">Weiterlesen</button><button id="detail-close" class="action-button action-secondary" type="button" data-zone="detail" data-action="close-detail">Zurück</button></div><p id="detail-footnote" class="modal-footnote">Wiedergabe und Bibliothek folgen nach der Verbindung.</p></div>
+        <div id="detail-copy" class="detail-copy"><p id="detail-kicker" class="section-kicker">BEISPIELTITEL · VORSCHAU</p><div id="detail-text-scroll"><h2 id="detail-title"></h2><p id="detail-metadata" class="detail-metadata"></p><p id="detail-description"></p></div><p id="detail-scroll-hint" style="display:none">↑ ↓ Text bewegen</p><div class="modal-actions"><button id="play-button" class="action-button action-primary" type="button" data-zone="detail" data-action="play-movie" style="display:none">▶ Abspielen</button><button id="trailer-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="play-trailer" style="display:none">Trailer</button><button id="detail-clips" class="action-button action-secondary" type="button" data-zone="detail" data-action="clips-open" style="display:none">Meine Clips</button><button id="save-button" class="action-button action-secondary" type="button" data-zone="detail" data-action="save">Merken</button><button id="detail-read" class="action-button action-secondary" type="button" data-zone="detail" data-action="detail-read" style="display:none">Weiterlesen</button></div><p id="detail-footnote" class="modal-footnote">Wiedergabe und Bibliothek folgen nach der Verbindung.</p></div>
         <section class="detail-cast" aria-label="Besetzung">
           <h3>Besetzung</h3>
           <p id="cast-status" class="cast-status" role="status"></p>
           <div class="cast-rail">
             <span id="cast-prev" class="cast-edge cast-edge-prev" aria-hidden="true" hidden></span>
             <div id="cast-list" class="cast-list"></div>
-            <span id="cast-next" class="cast-edge cast-edge-next" aria-hidden="true" hidden></span>
-            <p id="cast-remaining" class="cast-remaining" role="status"></p>
+            <div id="cast-forward" class="cast-forward" hidden>
+              <span id="cast-next" class="cast-edge cast-edge-next" aria-hidden="true"></span>
+              <span id="cast-remaining" class="cast-remaining" role="status"></span>
+            </div>
           </div>
           <p id="cast-focused-name" class="cast-focused-name" aria-hidden="true"></p>
         </section>
@@ -220,11 +262,12 @@
   </div>
   <div id="clip-list-view" class="modal-layer" style="display:none" role="dialog" aria-modal="true" aria-labelledby="clip-list-title"><div class="modal-panel"><h2 id="clip-list-title">Meine Clips</h2><p id="clip-list-status" class="modal-intro" role="status"></p><div id="clip-list-items" class="collection-actor-results"></div><button id="clip-list-back" class="action-button action-secondary" type="button" data-zone="clip-list" data-action="clips-close">Zurück</button></div></div>
   <div id="player-view" class="player-view" style="display:none" role="dialog" aria-modal="true" aria-label="Wiedergabe">
+    <button id="player-exit" class="back-icon" type="button" data-zone="player-top" data-action="player-stop" aria-label="Film verlassen" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
     <object id="player-video" type="application/avplayer"></object>
     <div id="player-subtitle" class="player-subtitle" style="display:none"></div>
     <button id="clip-entry" class="clip-entry" type="button" data-action="clip-open" aria-label="Clip erstellen" style="display:none"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="12" height="12" rx="2"></rect><path d="m15 10 5-3v10l-5-3z"></path></svg></button>
     <div id="clip-panel" class="clip-panel" style="display:none"><div class="clip-head"><strong>Clip auswählen</strong><span id="clip-position"></span></div><div class="clip-line"><span id="clip-range"></span><i id="clip-cursor"></i></div><div class="clip-times"><span id="clip-start">Start –</span><span id="clip-end">Ende –</span><span id="clip-length"></span></div><p id="clip-status" role="status"></p><p class="clip-hint">← → Position · OK markieren · Return zurück</p><button id="clip-mark" class="action-button action-secondary" type="button" data-action="clip-mark">Start setzen</button><button id="clip-save" class="action-button action-primary" type="button" data-action="clip-save" style="display:none">Clip speichern</button></div>
-    <div class="player-controls"><h2 id="player-title"></h2><p id="player-status" role="status">Wird geladen …</p><div class="player-buttons"><button id="player-back" class="action-button action-secondary" type="button" data-zone="player" data-action="player-back">−10 s</button><button id="player-toggle" class="action-button action-primary" type="button" data-zone="player" data-action="player-toggle">Pause</button><button id="player-forward" class="action-button action-secondary" type="button" data-zone="player" data-action="player-forward">+10 s</button><button id="player-audio" class="action-button action-secondary" type="button" data-zone="player" data-action="tracks-audio">Ton</button><button id="player-text" class="action-button action-secondary" type="button" data-zone="player" data-action="tracks-text">Untertitel</button><button class="action-button action-secondary" type="button" data-zone="player" data-action="player-stop">Zurück</button></div></div>
+    <div class="player-controls"><h2 id="player-title"></h2><p id="player-status" role="status">Wird geladen …</p><div class="player-buttons"><button id="player-back" class="action-button action-secondary" type="button" data-zone="player" data-action="player-back">−10 s</button><button id="player-toggle" class="action-button action-primary" type="button" data-zone="player" data-action="player-toggle">Pause</button><button id="player-forward" class="action-button action-secondary" type="button" data-zone="player" data-action="player-forward">+10 s</button><button id="player-audio" class="action-button action-secondary" type="button" data-zone="player" data-action="tracks-audio">Ton</button><button id="player-text" class="action-button action-secondary" type="button" data-zone="player" data-action="tracks-text">Untertitel</button></div><button id="player-timeline" class="player-timeline" type="button" data-zone="player-timeline" data-action="player-toggle" aria-label="Zeitleiste. Links und rechts zehn Sekunden springen. OK pausiert." aria-disabled="true"><span class="timeline-track"><span id="player-progress"></span></span><span class="timeline-times"><span id="player-elapsed">—</span><span id="player-duration">—</span></span></button></div>
     <div id="track-menu" class="track-menu" style="display:none"><h2 id="track-title"></h2><p id="track-status" role="status"></p><div id="track-list"></div><button class="action-button action-secondary" type="button" data-zone="tracks" data-action="tracks-close">Zurück</button></div>
   </div>
   <script src="branding/config.js"></script>
@@ -237,6 +280,7 @@
   <script src="avplay-adapter.js"></script>
   <script src="clip-selection.js"></script>
   <script src="banner-texts.js"></script>
+  <script src="updater-tv.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

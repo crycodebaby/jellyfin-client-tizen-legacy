@@ -19,6 +19,15 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user', Name: 'Test' } } }));
     await page.route('**/Items?*', (route) => {
       const params = new URL(route.request().url()).searchParams;
+      if (params.has('years')) {
+        const years = params.get('years').split(',').map(Number);
+        const items = [{ Id: 'classic', Name: 'Klassiker', ProductionYear: 2007 }, { Id: 'modern', Name: 'Neuer Film', ProductionYear: 2008 }]
+          .filter(item => years.includes(item.ProductionYear));
+        assert.equal(years[0], 1880);
+        assert.equal(years.at(-1), 2007);
+        assert.equal(params.get('sortOrder'), 'Ascending');
+        return route.fulfill({ json: { Items: items, StartIndex: 0, TotalRecordCount: items.length } });
+      }
       if (params.get('sortBy') === 'DateCreated') {
         return route.fulfill({ json: { Items: [{ Id: 'new-movie', Name: 'Neuer Film 1080p WEB-DL' }], StartIndex: 0, TotalRecordCount: 1 } });
       }
@@ -41,17 +50,41 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     assert.equal(await page.locator('#preview-hero').isVisible(), false);
     assert.equal(await page.locator('#home-recent-status').textContent(), 'Noch keine Filme gesehen.');
     assert.equal(await page.locator('#home-resume .home-progress').count(), 5);
+    assert.equal(await page.locator('#home-resume').locator('..').locator('.rail-count').textContent(), '7 Filme');
+    assert.equal(await page.locator('#home-resume .rail-edge-next').textContent(), 'Noch 2');
+    assert.equal(await page.locator('#home-resume .rail-edge-previous').count(), 0);
     assert.equal(await page.locator('#home-resume .poster .release-year').count(), 0);
     assert.equal(await page.locator('#home-resume .card-title + .card-metadata .release-year').first().textContent(), '2015');
-    await page.locator('#home-latest button').waitFor();
+    await page.locator('#home-latest button').waitFor({ state: 'attached' });
     assert.equal(await page.locator('#home-latest .card-title').textContent(), 'Neuer Film');
     assert.equal(await page.locator('#home-latest .release-year').count(), 0);
     await page.locator('#home-resume .card-title').nth(0).evaluate((node) => { node.textContent = 'Geschichten von den fernen Blumeninseln'; });
     const homeTitle = await page.locator('#home-resume .card-title').nth(0).evaluate((node) => ({ fits: node.scrollHeight <= node.clientHeight, lines: node.clientHeight / parseFloat(getComputedStyle(node).lineHeight), bottom: node.getBoundingClientRect().bottom }));
-    const nextRail = await page.locator('#home-latest').evaluate((node) => node.parentNode.getBoundingClientRect().top);
+    const nextRail = await page.locator('#home-shortcuts').evaluate((node) => node.getBoundingClientRect().top);
     assert.ok(homeTitle.fits && homeTitle.lines > 1 && homeTitle.bottom < nextRail, 'Lange Titel umbrechen ohne Überlappung auf der Startseite');
+    const greeting = await page.locator('#home-greeting').textContent();
+    assert.ok(await page.evaluate(() => {
+      const cards = document.getElementById('home-resume').getBoundingClientRect();
+      const latest = document.getElementById('home-shortcut-latest').getBoundingClientRect();
+      const classics = document.getElementById('home-shortcut-classics').getBoundingClientRect();
+      const area = document.getElementById('home-library').getBoundingClientRect();
+      return latest.top > cards.bottom && classics.top === latest.top &&
+        classics.right <= area.right && classics.bottom <= Math.min(area.bottom, innerHeight);
+    }), 'Beide Kacheln passen neben- und unterhalb der Filmreihe ins sichtbare TV-Bild');
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-classics');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'classic');
+    assert.equal(await page.locator('#section-cards [data-movie-id="modern"]').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-classics');
+    assert.equal(await page.locator('#home-greeting').textContent(), greeting);
+    await page.locator('#home-resume [data-movie-id="m0"]').waitFor();
+    await page.locator('[data-page="start"]').focus();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
+    await page.keyboard.press('Enter');
     assert.equal(await page.locator(':focus').getAttribute('data-zone'), 'home-latest');
     assert.ok(await page.evaluate(() => {
       const library = document.getElementById('home-library');
@@ -62,10 +95,16 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
         focusedCard.top >= viewport.top && focusedCard.bottom <= viewport.bottom;
     }), 'Die gewählte Karte bleibt vollständig im Scrollbereich unter der Kopfzeile');
     await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'm1');
+    await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'm0');
     assert.equal(await page.locator('#home-library').evaluate(node => node.scrollTop), 0);
     for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'm5');
+    assert.equal(await page.locator('#home-resume .rail-edge-next').count(), 0);
+    assert.equal(await page.locator('#home-resume .rail-edge-previous').count(), 1);
     await page.keyboard.press('Enter'); await page.locator('[data-actor-id="actor"]').waitFor();
     await page.locator('[data-actor-id="actor"]').click();
     await page.keyboard.press('Escape');
@@ -124,7 +163,7 @@ test('Aktuelle Sammlung auf Start ist ausblendbar und alte Vorschläge bleiben v
  } finally {await browser.close();await new Promise(r=>server.close(r));}
 });
 
-test('Startseiten-Tipp öffnet eine Person aus einem vorhandenen Film und kehrt zurück', async () => {
+test('Startbanner zeigt keinen Schauspielertipp und Hoch erreicht direkt das Profil', async () => {
   const server = createPreviewServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless:true}); const page = await browser.newPage({viewport:{width:1920,height:1080}});
@@ -134,25 +173,23 @@ test('Startseiten-Tipp öffnet eine Person aus einem vorhandenen Film und kehrt 
     await page.route('**/Users/user/Items/movie-1', route => route.fulfill({json:{Id:'movie-1',Name:'Film',People:[{Id:'person-1',Name:'Darsteller',Type:'Actor'}]}}));
     await page.route('**/Users/user/Items/person-1', route => route.fulfill({json:{Id:'person-1',Name:'Darsteller'}}));
     await page.goto(base+'/?preview=1'); await page.locator('#profile-button').click(); await page.locator('#settings-open').click(); await page.locator('#server-url').fill(base); await page.locator('#settings-back').click(); await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Robin'); await page.locator('#auth-password').fill('password'); await page.locator('#auth-submit').click();
-    await page.locator('[data-page="start"]').click(); await page.locator('#home-actor').waitFor({state:'visible'}); assert.match(await page.locator('#home-actor').textContent(),/Darsteller/);
+    await page.locator('[data-page="start"]').click(); await page.locator('#home-library').waitFor(); assert.equal(await page.locator('#home-actor').count(),0);
     await page.locator('#home-greeting').evaluate(node => {
       node.textContent = 'Warum können Geister so schlecht lügen, obwohl sie sich jede Ausrede der Welt ausdenken können?';
     });
     assert.ok(await page.evaluate(() => {
       const heading = document.getElementById('home-greeting');
-      const button = document.getElementById('home-actor');
       const detail = document.getElementById('home-greeting-detail');
       const headingBox = heading.getBoundingClientRect();
       const welcomeBox = document.querySelector('.home-welcome').getBoundingClientRect();
       return headingBox.height > parseFloat(getComputedStyle(heading).lineHeight) &&
         heading.scrollWidth <= heading.clientWidth &&
-        headingBox.right < button.getBoundingClientRect().left &&
         detail.getBoundingClientRect().bottom < welcomeBox.bottom;
-    }), 'Lange Fragen umbrechen neben der Aktion und lassen Platz für die Pointe');
+    }), 'Lange Fragen umbrechen im Banner und lassen Platz für die Pointe');
     await page.keyboard.press('ArrowRight');
-    assert.equal(await page.locator(':focus').getAttribute('data-zone'), 'home-latest');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
     await page.keyboard.press('ArrowUp');
-    assert.equal(await page.locator(':focus').getAttribute('id'), 'home-actor');
-    await page.locator('#home-actor').click(); assert.equal(await page.locator('#person-name').textContent(),'Darsteller'); await page.keyboard.press('Escape'); assert.equal(await page.locator('#home-library').isVisible(),true);
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'profile-button');
+    assert.equal(await page.locator('#home-library').isVisible(),true);
   } finally { await page.close(); await browser.close(); await new Promise(resolve=>server.close(resolve)); }
 });

@@ -2,6 +2,47 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.52
+
+- Filmografie auf Personenseiten: Die nächste Posterreihe folgt der tatsächlichen Höhe der aktuellen Reihe statt einem festen Abstand. Dreizeilige Titel, Jahr und Wiedergabestatus bleiben oberhalb der nächsten Poster. Regressionstests mit zwei langen Titeln, jeweils 16 Filmen und skaliertem Vorschaufenster ergänzt.
+
+## 0.1.51
+
+- Automatischen Schauspieler-Entdecken-Button aus dem Begrüßungsbanner und den zugehörigen Detailabruf entfernt. Hoch von den Startkacheln führt direkt zum Profil, wenn keine aktive Sammlung vorgeschlagen wird.
+
+## 0.1.50
+
+- Die Suche unter Filme findet gleichzeitig Filmtitel und Schauspieler. Beide Trefferarten stehen in eigenen Reihen und sind ohne Wechsel des Suchbereichs erreichbar.
+- Schauspieler lassen sich mit Bildern seitenweise durchblättern. Nach dem Öffnen einer Person bleibt beim Zurückgehen Suchbegriff, Treffergruppe und ausgewählte Karte erhalten.
+- Suchanfragen sind verzögert und abbrechbar. Fehler einer Trefferart lassen die andere nutzbar. Ohne Filmantwort rückt die Schauspielerreihe nach oben.
+
+## 0.1.49
+
+- Runde Zurück-Pfeile in Filmvorschau, Personenseite, Biografie und Player. Die Fokuswege folgen den neuen Positionen.
+- Player mit Zeitleiste unten rechts, laufender Zeit und Gesamtdauer. Links und rechts springen zehn Sekunden, OK pausiert. HUD und oberer Zurück-Pfeil werden gemeinsam ausgeblendet.
+- Clip-Symbol rechts oben. Vollständige HUD-Navigation und Rückkehr zur Filmvorschau mit simuliertem Player geprüft.
+
+- Größere Besetzungsporträts mit mittig eingepassten Bildern, mehr Abstand und ruhigem Fokus-Hintergrund.
+- Filmrollen unter dem Namen, sofern vorhanden. Abgeschnittene Namen oder Rollen werden im Fokus zusätzlich ausgeschrieben.
+- Randpfeile und Restzahl bleiben außerhalb der Bilder. Lange Namen sind bis zum unteren Dialogrand geprüft.
+
+## 0.1.48
+
+- Besetzungsleiste mit dezentem Randpfeil und kompakter Restzahl. Rechts blättert direkt zur nächsten Person.
+- Personenseite mit getrennten Lebensdaten, Kurzbiografie und Filmografie. Längere Biografien lassen sich mit der Fernbedienung vollständig lesen. Der Rückweg behält die ursprüngliche Besetzungs- oder Suchkarte.
+
+## 0.1.47
+
+- Gerätegebundener Update-Hinweis am Profil mit Start per Fernbedienung und kurzer Startbestätigung.
+- Lokaler Windows-Update-Dienst mit Paketprüfung, gespeicherten Aufträgen und gestaffelter Freigabe über Apps2Samsung.
+
+## 0.1.46
+
+- Startseite mit „Weiterschauen“ und zwei Einstiegen zu „Zuletzt hinzugefügt“ und „Old but Gold“ bis einschließlich 2007.
+- Filmreihen zeigen Gesamtzahl und Randpfeile. Längere Filmlisten zeigen ihre Position.
+- Kräftigeres TV-Logo und kurzes Intro. Gespeicherte Profile lassen sich im Willkommensfenster wechseln.
+- Größere Restzahl, deutlichere Pfeile und lesbarere Profileinträge für die Bedienung aus Sitzabstand.
+
 ## 0.1.45
 
 - Im Startbanner erscheint der Profilname nur in der Begrüßung.

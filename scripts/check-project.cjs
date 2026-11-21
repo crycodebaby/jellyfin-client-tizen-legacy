@@ -40,7 +40,7 @@ function validateManifest(manifest) {
 
 if (require.main === module) {
 
-for (const file of ['app.js', 'banner-texts.js', 'diagnostics.js', 'jellyfin-http.js', 'jellyfin-client.js', 'companion-tv.js', 'device-defaults.js', 'playback.js', 'avplay-adapter.js', 'branding/config.js']) {
+for (const file of ['app.js', 'banner-texts.js', 'diagnostics.js', 'jellyfin-http.js', 'jellyfin-client.js', 'companion-tv.js', 'updater-tv.js', 'device-defaults.js', 'playback.js', 'avplay-adapter.js', 'branding/config.js']) {
   acorn.parse(read(file), { ecmaVersion: 5, sourceType: 'script' });
 }
 console.log('ES5-Syntax der TV-Laufzeit geprüft.');

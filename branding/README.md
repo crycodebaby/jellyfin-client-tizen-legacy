@@ -6,7 +6,8 @@ Die mitgelieferten Bilddateien können mit den gleichen Dateinamen ersetzt werde
 
 | Datei | Verwendung | Format |
 | --- | --- | --- |
-| `app-icon.png` | Logo in der Seitenleiste | Quadratisches PNG |
+| `app-icon.png` | Original des Smairys-Zeichens | Quadratisches PNG |
+| `tv-mark.png` | Seitenleiste und Anmeldung | Quadratisches, transparentes PNG mit kräftigeren Innenlinien |
 | `tv-icon.png` | App-Symbol für das lokale TV-Paket | Breites PNG mit schwarzem Hintergrund; Darstellung am Ziel-TV prüfen |
 | `wordmark-horizontal.png` | Seitliche Wortmarke für spätere Branding-Flächen | Transparentes PNG |
 | `wordmark-full.png` | Vollständige Wortmarke für spätere Branding-Flächen | Transparentes PNG |

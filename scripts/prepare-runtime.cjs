@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
+const { pairedDefaults } = require('./update-pairing.cjs');
 const build = path.join(root, '.build');
 
 if (fs.existsSync(build) && fs.lstatSync(build).isSymbolicLink()) {
@@ -25,6 +26,11 @@ for (const relative of runtimeFiles()) {
   const destination = path.join(target, relative);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.copyFileSync(source, destination);
+}
+const pairingFile = process.env.SMAIRYS_UPDATE_PAIRING;
+if (pairingFile) {
+  const destination = path.join(target, 'device-defaults.js');
+  fs.writeFileSync(destination, pairedDefaults(fs.readFileSync(destination, 'utf8'), pairingFile));
 }
 console.log(`Tizen-Laufzeitdateien vorbereitet: ${target}`);
 console.log('Die Paketierung und Signierung mit Tizen CLI sind noch erforderlich.');

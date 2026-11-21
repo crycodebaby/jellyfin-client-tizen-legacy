@@ -10,6 +10,20 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 
 ## Aktueller Freigabestand
 
+- 0.1.52 korrigiert den Reihenabstand der Personenfilmografie entsprechend der tatsächlichen Kartenhöhe. Zwei dreizeilige Titel bestehen den Abstandstest in 1080p und im skalierten Vorschaufenster; insgesamt 14 relevante Tests bestanden. Tizen-Web-Build und beide gerätespezifisch signierten Pakete mit je 31 Laufzeitdateien abgeglichen, beide XML-Signaturen kryptografisch geprüft. Apps2Samsung bestätigte Installation und Start auf beiden Tizen-2.4-TVs. Sichtprüfung der korrigierten Abstände am Gerät steht aus.
+
+- 0.1.51 entfernt den automatischen Schauspielertipp aus dem Begrüßungsbanner samt zusätzlichem Filmdetailabruf. Die angepassten Fokuswege und das Startbanner bestanden drei gezielte Tests. Das Paket wurde auf beiden Tizen-2.4-TVs installiert und gestartet. Beide XML-Signaturen und der Laufzeitinhalt wurden geprüft.
+
+- 0.1.50 erweitert die Suche unter Filme um eine gleichzeitig geladene Schauspielerreihe. Der Bereich „Alle“ fragt Titel und Personen getrennt ab. Debounce, Abbruch, getrennte Fehlerzustände, Personenblättern und Rückkehr zum Suchtreffer sind in der Vorschau geprüft. Geräteinstallation offen.
+
+- 0.1.49 ergänzt runde Zurück-Pfeile in Filmvorschau, Personenseite, Biografie und Player. Die Player-Zeitleiste steht unten rechts und wird mit Position und Dauer aus dem Adapter aktualisiert. Größere Besetzungsporträts, Filmrollen und der Filmzähler auf der Personenseite sind lokal umgesetzt. Auf dem zweiten Tizen-2.4-TV wurde 0.1.49 installiert und gestartet. Die Geräteabnahme steht aus. Der erste Tizen-2.4-TV wurde anschließend direkt auf 0.1.51 aktualisiert.
+
+- 0.1.48 wurde auf dem zweiten Tizen-2.4-TV installiert und gestartet. Die neue Besetzungsleiste und Personenseite sind in der lokalen Vorschau geprüft. Die Geräteabnahme steht aus.
+
+- 0.1.47 ergänzt einen privaten TV-Update-Dienst und ein Download-Symbol am Profil. Die Geräte-Kopplung und Paketfreigabe stehen in [TV_UPDATES.md](TV_UPDATES.md). Das neutrale Paket wurde auf dem ersten Tizen-2.4-TV installiert und gestartet. Der gekoppelte Ein-Klick-Update-Pfad und der Profilerhalt müssen am TV noch geprüft werden.
+
+- Version 0.1.46 wurde auf dem ersten Tizen-2.4-TV gestartet. Sie ergänzt die Kino-Kacheln, Listenhinweise, das Intro und die Profilwahl. Sieben gezielte Tests für Start, Suche und Profile bestanden. Die Geräteprüfung aus Sitzabstand steht aus.
+
 - Version 0.1.45 bestand im Wiederholungslauf 179 Tests ohne Auslassungen und wurde auf beiden Tizen-2.4-Geräten gestartet. Auf dem 75-Zoll-Neo-QLED ist 0.1.44 der letzte bestätigte Stand. Geräte- und Paketnachweise stehen im [Tizen-Leitfaden](TIZEN_BUILD.md), die offenen Prüfungen in [TASKS.md](../TASKS.md).
 - Profilwechsel prüft die Zielsitzung vor dem Wechsel. Simulierte Tests prüfen erfolgreiche Wechsel, Serverausfall und ungültige Zielanmeldung.
 - Direktwiedergabe und HLS verwenden denselben Such- und Bestätigungsablauf zum Fortsetzen. Fortschritt bleibt während eines ausstehenden Sprungs unterdrückt. HLS-Zeitbasis und Suchfähigkeit müssen mit echten Medien am TV verifiziert werden.
@@ -25,6 +39,7 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 | Jellyfin-Transport und Datenmodelle | jellyfin-http.js, jellyfin-client.js |
 | Wiedergabezustände und Samsung-Adapter | playback.js, avplay-adapter.js |
 | Connect-TV-Client | companion-tv.js |
+| TV-Updates | updater-tv.js, updater/service.cjs, scripts/publish-tv-update.ps1 |
 | LAN-Dienst und Handyoberfläche | companion/relay.cjs, companion/web |
 | Clipauswahl und Schnitt | clip-selection.js, companion/clip-*.cjs |
 | Build und Dateiliste | scripts/build-web.ps1, scripts/runtime-files.cjs |

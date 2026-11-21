@@ -12,6 +12,7 @@
     { title: 'Darsteller A & B', kind: 'Duo', category: 'personen', art: 'duo', description: 'Ein Beispiel für zwei Darsteller und ihre gemeinsamen Filme.' }
   ];
   var pages = {
+    klassiker: { title: 'Old but Gold', description: '', heading: '' },
     filme: { title: 'Filme', description: 'Deine Filmwelt an einem Ort.', heading: 'Filme entdecken' },
     serien: { title: 'Serien', description: 'Geschichten, die weitergehen.', heading: 'Serien entdecken' },
     sammlungen: { title: 'Sammlungen', description: 'Filmreihen und besondere Geschichten.', heading: 'Deine Sammlungen' },
@@ -46,6 +47,12 @@
   var homeDirty = false;
   var homeRestore = null;
   var homeRefreshFocus = null;
+  var introTimer = null;
+  var welcomeTimer = null;
+  var welcomePending = false;
+  var welcomeReturnFocus = null;
+  var hiddenSince = null;
+  var introAwayMs = 5 * 60 * 1000;
   var homeRails = [{ id: 'resume', method: 'resumeMovies', start: 0, total: 0, items: [], request: null }, { id: 'latest', method: 'latestMovies', start: 0, total: 0, items: [], request: null }, { id: 'recent', method: 'recentlyPlayedMovies', start: 0, total: 0, items: [], request: null }];
   var movieRequest = null;
   var moviePreviewRequest = null;
@@ -79,6 +86,10 @@
   var searchActorId = '';
   var actorSeriesTotal = null, actorMovieCount = null;
   var searchMode = 'movies';
+  var searchActorRequest = null;
+  var searchActorResults = [];
+  var searchActorStart = 0, searchActorTotal = 0;
+  var searchActorTerm = '';
   var discoverSearchOrigin = null;
   var seriesContext = null;
   var actorOrigin = null;
@@ -91,7 +102,6 @@
   var actorRankRequest = null, rankedActors = null;
   var genreFocusIndex = 0, genreColumn = 0;
   var suggestedCollection = null;
-  var suggestedActor = null;
   var collectionOrigin = null;
   var collectionFocusPending = false;
   var castRestoreId = '';
@@ -113,6 +123,7 @@
   var playerRevision = 0;
   var playerTimer = null;
   var playerHideTimer = null;
+  var playerTimelineTimer = null;
   var playerStarted = false;
   var playerPosition = 0;
   var playerResumePending = false;
@@ -188,26 +199,31 @@
     window.localStorage.setItem('smairys.profiles', JSON.stringify(profiles));
   }
 
-  function renderProfiles() {
-    var actions = document.getElementById('profile-rows');
-    var rows = actions.querySelectorAll('.profile-row');
-    var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
+  function profilesForServer() {
     var server = serverInput.value.trim().replace(/\/+$/, '');
-    var profiles = storedProfiles(), i, entry, button, avatar, label;
-    for (i = 0; i < rows.length; i += 1) { actions.removeChild(rows[i]); }
-    for (i = profiles.length - 1; i >= 0; i -= 1) {
+    return storedProfiles().filter(function (profile) { return profile.server === server; });
+  }
+
+  function renderProfiles(actions, profiles) {
+    actions = actions || document.getElementById('profile-rows');
+    profiles = profiles || profilesForServer();
+    var zone = actions.id === 'welcome-profiles' ? 'welcome' : 'connection';
+    var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
+    var i, entry, button, avatar, label;
+    actions.textContent = '';
+    for (i = 0; i < profiles.length; i += 1) {
       entry = profiles[i];
-      if (entry.server !== server) { continue; }
       button = document.createElement('button');
       button.type = 'button';
       button.className = 'action-button action-secondary profile-row';
-      button.setAttribute('data-zone', 'connection');
+      button.setAttribute('data-zone', zone);
       button.setAttribute('data-action', 'profile-switch');
       button.setAttribute('data-profile-id', entry.session.userId);
       avatar = document.createElement('span');
       avatar.className = 'profile-avatar';
       avatar.textContent = entry.username.charAt(0).toUpperCase() || '?';
       label = document.createElement('span');
+      label.className = 'profile-row-name';
       label.textContent = entry.username;
       button.appendChild(avatar);
       button.appendChild(label);
@@ -218,7 +234,98 @@
         button.appendChild(status);
         button.setAttribute('aria-current', 'true');
       }
-      actions.insertBefore(button, actions.firstChild);
+      actions.appendChild(button);
+    }
+  }
+
+  function clearWelcomeTimer() {
+    if (welcomeTimer !== null) { window.clearTimeout(welcomeTimer); welcomeTimer = null; }
+  }
+
+  function closeWelcome() {
+    clearWelcomeTimer();
+    document.getElementById('welcome-modal').style.display = 'none';
+    document.getElementById('welcome-profiles').textContent = '';
+    if (modal === 'welcome') {
+      cancelProfileSwitch();
+      modal = '';
+      focusElement(welcomeReturnFocus || currentNav());
+    }
+    welcomeReturnFocus = null;
+  }
+
+  function showWelcome(allowProfiles) {
+    if (!isConnected() || modal || loginVisible || document.hidden || document.webkitHidden) { return; }
+    var panel = document.getElementById('welcome-modal');
+    var controls = document.getElementById('welcome-profiles');
+    var profiles = allowProfiles ? profilesForServer() : [];
+    var name = document.getElementById('auth-user').value.trim().substring(0, 32);
+    var choose = profiles.length > 1;
+    clearWelcomeTimer();
+    document.getElementById('welcome-title').textContent = name ? 'Willkommen, ' + name : 'Willkommen';
+    document.getElementById('welcome-status').textContent = '';
+    panel.setAttribute('role', choose ? 'dialog' : 'status');
+    if (choose) { panel.setAttribute('aria-modal', 'true'); } else { panel.removeAttribute('aria-modal'); }
+    panel.className = choose ? 'modal-layer' : 'modal-layer is-passive';
+    panel.style.display = 'block';
+    if (choose) {
+      welcomeReturnFocus = focused;
+      modal = 'welcome';
+      renderProfiles(controls, profiles);
+      focusElement(controls.querySelector('[aria-current]') || controls.firstChild);
+    }
+    welcomeTimer = window.setTimeout(closeWelcome, choose ? 6000 : 1000);
+  }
+
+  function finishIntro() {
+    if (introTimer !== null) { window.clearTimeout(introTimer); introTimer = null; }
+    document.getElementById('startup-intro').style.display = 'none';
+    if (welcomePending && isConnected()) { welcomePending = false; showWelcome(true); }
+  }
+
+  function playIntro() {
+    if (motionMode === 'off') { finishIntro(); return; }
+    document.getElementById('startup-intro').style.display = 'block';
+    introTimer = window.setTimeout(finishIntro, motionMode === 'full' ? 680 : 400);
+  }
+
+  function interruptIntro() {
+    if (introTimer !== null || welcomePending) { welcomePending = false; finishIntro(); }
+    if (modal !== 'welcome' && welcomeTimer !== null) { closeWelcome(); }
+  }
+
+  var updater = null;
+  var updateBodyTimer = null;
+
+  function renderUpdate(state) {
+    var button = document.getElementById('app-update');
+    var status = document.getElementById('app-update-status');
+    if (!state.visible && focused === button) { focusElement(document.getElementById('profile-button')); }
+    button.style.display = state.visible ? 'inline-block' : 'none';
+    button.setAttribute('aria-disabled', state.busy ? 'true' : 'false');
+    status.textContent = state.text;
+    status.style.display = state.text ? 'block' : 'none';
+    status.className = 'app-update-status' + (state.success ? ' update-confirmed' : '');
+    if (updateBodyTimer !== null) { window.clearTimeout(updateBodyTimer); updateBodyTimer = null; }
+    if (state.text && !state.busy) {
+      updateBodyTimer = window.setTimeout(function () { status.style.display = 'none'; updateBodyTimer = null; }, 5500);
+    }
+  }
+
+  function handleVisibility() {
+    var now = new Date().getTime();
+    if (document.hidden || document.webkitHidden) {
+      if (hiddenSince === null) { hiddenSince = now; }
+      interruptIntro();
+      if (modal === 'welcome') { closeWelcome(); }
+      return;
+    }
+    var away = hiddenSince === null ? 0 : now - hiddenSince;
+    hiddenSince = null;
+    if (updater && away >= 30000) { updater.check(); }
+    if (away >= introAwayMs && isConnected() && !modal && !loginVisible) {
+      welcomePending = true;
+      playIntro();
     }
   }
 
@@ -232,32 +339,39 @@
 
   function switchProfile(id) {
     if (profileSwitchRequest) { return; }
+    var dialog = modal;
+    var isWelcome = dialog === 'welcome';
+    function profileStatus(kind, message) {
+      if (isWelcome) { document.getElementById('welcome-status').textContent = message; }
+      else { setConnectionStatus(kind, message); }
+    }
     var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
-    if (active && active.userId === id) { closeConnection(); return; }
+    if (active && active.userId === id) { if (isWelcome) { closeWelcome(); } else { closeConnection(); } return; }
     var server = serverInput.value.trim().replace(/\/+$/, '');
     var profile = storedProfiles().filter(function (p) { return p.server === server && p.session.userId === id; })[0];
     if (!profile) { return; }
     var candidate = window.SMAIRYS_JELLYFIN.create(server);
     var revision = ++profileSwitchRevision;
-    setConnectionStatus('', 'Profil wird geprüft …');
+    profileStatus('', 'Profil wird geprüft …');
     profileSwitchRequest = candidate.restoreSession(profile.session, function (error, user) {
-      if (revision !== profileSwitchRevision || modal !== 'connection') { return; }
+      if (revision !== profileSwitchRevision || modal !== dialog) { return; }
       profileSwitchRequest = null;
       if (error || !user) {
-        setConnectionStatus('error', error && error.type === 'invalid-session' ? 'Profil erneut anmelden. Dein aktuelles Profil bleibt aktiv.' : 'Server nicht erreichbar. Erneut versuchen.');
+        profileStatus('error', error && error.type === 'invalid-session' ? 'Profil erneut anmelden. Dein aktuelles Profil bleibt aktiv.' : 'Server nicht erreichbar. Erneut versuchen.');
         return;
       }
       // Persist before replacing the current session, so a storage failure is recoverable.
       try { window.localStorage.setItem('smairys.session', JSON.stringify(profile)); }
-      catch (storageError) { setConnectionStatus('error', 'Profil konnte nicht gespeichert werden.'); return; }
+      catch (storageError) { profileStatus('error', 'Profil konnte nicht gespeichert werden.'); return; }
       endSession(true);
       jellyfin = candidate;
       document.getElementById('auth-user').value = user.name || profile.username;
       rememberSession(server, user.name || profile.username);
       setConnectionStatus('ok', 'Angemeldet.');
       updateSessionUI();
-      closeConnection();
+      if (isWelcome) { closeWelcome(); } else { closeConnection(); }
       setPage('start');
+      if (isWelcome) { showWelcome(false); }
     });
   }
 
@@ -319,7 +433,10 @@
       document.getElementById('auth-user').value = user.name || saved.username || '';
       updateSessionUI();
       setConnectionStatus('ok', 'Angemeldet.');
-      if (!modal) { setPage('start'); }
+      if (!modal) {
+        setPage('start');
+        if (welcomePending && introTimer === null) { finishIntro(); }
+      }
       else if (modal === 'connection' && document.getElementById('profile-main').style.display !== 'none') { focusElement(document.querySelector('.profile-row[aria-current]') || document.getElementById('auth-open')); }
     });
     return true;
@@ -467,6 +584,7 @@
     var name = typeof branding.appTitle === 'string' ? branding.appTitle : 'Smairys Mediathek';
     var slogan = typeof branding.slogan === 'string' ? branding.slogan : 'deine freie Kinoerfahrung';
     document.title = name;
+    document.getElementById('startup-brand').textContent = name;
     document.getElementById('brand-name-main').textContent = typeof branding.headerName === 'string' ? branding.headerName : 'SMAIRYS';
     document.getElementById('brand-name-sub').textContent = typeof branding.headerSubtitle === 'string' ? branding.headerSubtitle : 'MEDIATHEK';
     document.getElementById('login-brand-main').textContent = document.getElementById('brand-name-main').textContent;
@@ -563,17 +681,23 @@
 
   function focusElement(element) {
     if (!element) { return; }
+    if (page === 'start' && element.getAttribute('data-zone') === 'home-shortcuts') {
+      document.getElementById('home-latest-section').style.display = 'none';
+    }
     if (focused !== element) {
       removeClass(focused, 'is-focused');
       castRestoreFocus = false;
     }
     if (modal === 'detail') {
-      var castName = null;
+      var castName = null, castRole = null, castCaption = '';
       if (hasClass(element, 'cast-card')) {
         castFocus = element;
         castName = element.querySelector('.cast-name');
+        castRole = element.querySelector('.cast-role');
       }
-      document.getElementById('cast-focused-name').textContent = castName && castName.scrollHeight > castName.clientHeight ? castName.textContent : '';
+      if (castName && castName.scrollHeight > castName.clientHeight) { castCaption = castName.textContent; }
+      if (castRole && castRole.scrollWidth > castRole.clientWidth) { castCaption += (castCaption ? ' · ' : '') + castRole.textContent; }
+      document.getElementById('cast-focused-name').textContent = castCaption;
     }
     focused = element;
     var homeLibrary = page === 'start' ? document.getElementById('home-library') : null;
@@ -617,9 +741,14 @@
   function seriesEnabled() { return !!(window.SMAIRYS_DEVICE_DEFAULTS && window.SMAIRYS_DEVICE_DEFAULTS.enableSeries === true); }
 
   function isConnected() { return !!(jellyfin && jellyfin.isAuthenticated()); }
-  function isMoviePage() { return page === 'filme' || page === 'sammlungen' || page === 'merkliste' || (page === 'suche' && !!searchActorId); }
+  function isMoviePage() { return page === 'filme' || page === 'klassiker' || page === 'sammlungen' || page === 'merkliste' || (page === 'suche' && !!searchActorId); }
 
   function requestMoviePage(start, limit, callback) {
+    if (page === 'klassiker') {
+      var years = [], year;
+      for (year = 1880; year <= 2007; year += 1) { years.push(year); }
+      return jellyfin.filterMovies(start, limit, callback, { sort: 'oldest', years: years });
+    }
     if (page === 'filme' && (collectionActorId || selectedGenres.length || discoverStatus !== 'all' || discoverSort !== 'title' || discoverPeriod !== 'all')) { return jellyfin.filterMovies(start, limit, callback, { actorId: collectionActorId, genreIds: selectedGenres, filter: discoverStatus, sort: discoverSort, years: discoverYears() }); }
     if (page === 'sammlungen' && collectionId && (selectedGenres.length || collectionActorId)) { return jellyfin.filterMovies(start, limit, callback, { parentId: collectionId, actorId: collectionActorId, genreIds: selectedGenres }); }
     if (page === 'sammlungen') { return collectionId ? jellyfin.collectionMovies(collectionId, start, limit, callback) : jellyfin.collections(start, limit, callback); }
@@ -632,12 +761,15 @@
     peopleRevision += 1;
     if (peopleTimer !== null) { window.clearTimeout(peopleTimer); peopleTimer = null; }
     if (peopleRequest) { peopleRequest.abort(); peopleRequest = null; }
+    if (searchActorRequest) { searchActorRequest.abort(); searchActorRequest = null; }
   }
 
   function sessionExpired() {
     if (modal === 'player') { stopPlayer(); }
     if (modal === 'detail') { closeDetail(); }
     else if (modal === 'connection') { closeConnection(); }
+    else if (modal === 'welcome') { closeWelcome(); }
+    else if (modal === 'person-reading') { activate(document.getElementById('person-reading-close')); }
     else if (modal === 'collection-actor') { closeCollectionActor(); }
     else if (modal === 'genre-modal') { closeGenreFilter(); }
     else if (modal === 'discover-options') { closeDiscoverOptions(); }
@@ -665,7 +797,7 @@
     return document.querySelector('[data-page="' + navigationPage() + '"]');
   }
 
-  function navigationPage() { return page === 'suche' ? 'filme' : page; }
+  function navigationPage() { return page === 'suche' ? 'filme' : (page === 'klassiker' ? 'start' : page); }
 
   function createCard(item, index, zone) {
     var card = document.createElement('button');
@@ -748,7 +880,7 @@
     var nextPage = cachedMoviePage(movieStart + 5);
     var nextItems = nextPage ? nextPage.items.slice(movieStart + 5 - nextPage.start, movieStart + 10 - nextPage.start) : [];
     var item;
-    container.className = 'cards movie-grid';
+    container.className = 'cards movie-grid' + (movieItems.length ? '' : ' is-empty');
     if (previewOnly) {
       previous = container.querySelector('.movie-row-previous');
       preview = container.querySelector('.movie-row-preview');
@@ -781,6 +913,26 @@
       appendCardMetadata(card, item, true);
       (i < previousItems.length ? previous : (i < previousItems.length + movieItems.length ? row : preview)).appendChild(card);
     }
+    if (row && movieItems.length && (page === 'filme' || page === 'klassiker' || (page === 'sammlungen' && collectionId))) {
+      row.appendChild(movieListPosition(movieStart, movieItems.length, movieTotal));
+    }
+  }
+
+  function movieListPosition(start, count, total) {
+    var position = document.createElement('div');
+    position.className = 'movie-list-position';
+    position.textContent = total === 1 ? '1 Film' : total + ' Filme';
+    if (total > count) {
+      var track = document.createElement('span'), thumb = document.createElement('span');
+      var width = Math.max(10, 100 * count / total);
+      track.className = 'movie-list-track';
+      track.setAttribute('aria-hidden', 'true');
+      thumb.style.width = width + '%';
+      thumb.style.left = ((100 - width) * start / (total - count)) + '%';
+      track.appendChild(thumb);
+      position.appendChild(track);
+    }
+    return position;
   }
 
   function abortMovies() {
@@ -831,6 +983,7 @@
     var focusBefore = focused;
     var empty = document.getElementById('empty-state');
     var retry = document.getElementById('movie-retry');
+    var classicsBack = document.getElementById('classics-back');
     var cached;
     var requestStart = Math.floor(start / moviePageSize) * moviePageSize;
     if (!isConnected() || movieRequest || (movieNeedsRefresh && !force)) { return; }
@@ -849,14 +1002,17 @@
           return;
         }
         empty.style.display = 'block'; empty.textContent = 'Filme konnten nicht geladen werden.';
-        if (page === 'filme' && !movieItems.length) { retry.style.display = 'inline-block'; }
+        if ((page === 'filme' || page === 'klassiker') && !movieItems.length) {
+          retry.style.display = 'inline-block';
+          if (page === 'klassiker' && focused === classicsBack && !modal) { focusElement(retry); }
+        }
         return;
       }
       if (!cached && (!validMoviePage(result, requestStart) || (start > 0 && start >= result.total) || (!force && movieItems.length && result.total !== movieTotal))) {
         moviePages = [];
         movieNeedsRefresh = true;
         empty.style.display = 'block'; empty.textContent = 'Die Filmliste hat sich geändert. Filme erneut öffnen.';
-        if (page === 'filme' && !movieItems.length) {
+        if ((page === 'filme' || page === 'klassiker') && !movieItems.length) {
           empty.textContent = 'Die Filmliste hat sich geändert.';
           retry.style.display = 'inline-block';
         }
@@ -880,9 +1036,10 @@
       if (page === 'suche' && searchActorId) { actorMovieCount = result.total; updatePersonCount(); }
       renderMovies(false, direction);
       empty.style.display = movieItems.length ? 'none' : 'block';
-      empty.textContent = 'Keine Filme gefunden.';
+      empty.textContent = page === 'klassiker' ? 'Keine Filme bis 2007 gefunden.' : 'Keine Filme gefunden.';
       cards = activeCards();
-      if (focused === retry && !modal) { focusElement(cards[0] || document.getElementById('discover-search')); }
+      if (focused === retry && !modal) { focusElement(cards[0] || (page === 'klassiker' ? classicsBack : document.getElementById('discover-search'))); }
+      else if (page === 'klassiker' && start === 0 && focused === classicsBack && !modal && cards.length) { focusElement(cards[0]); }
       retry.style.display = 'none';
       if (collectionFocusPending && page === 'sammlungen' && collectionId) {
         collectionFocusPending = false;
@@ -925,6 +1082,64 @@
     return result.slice(0, 5);
   }
 
+  function renderSearchActors() {
+    var container = document.getElementById('search-actors');
+    var i, person, card, portrait, image, name;
+    while (container.firstChild) { container.removeChild(container.firstChild); }
+    for (i = 0; i < searchActorResults.length; i += 1) {
+      person = searchActorResults[i];
+      card = document.createElement('button'); card.type = 'button'; card.className = 'media-card';
+      card.setAttribute('data-zone', 'search-actors'); card.setAttribute('data-action', 'actor-select');
+      card.setAttribute('data-actor-id', person.id); card.setAttribute('data-actor-name', person.name);
+      card.setAttribute('aria-label', person.name);
+      portrait = document.createElement('span'); portrait.className = 'poster art-portrait';
+      if (person.imageUrl) {
+        addClass(portrait, 'has-image');
+        image = document.createElement('img'); image.alt = ''; image.src = person.imageUrl;
+        image.onerror = function () { this.style.display = 'none'; removeClass(this.parentNode, 'has-image'); };
+        portrait.appendChild(image);
+      }
+      name = document.createElement('span'); name.className = 'card-title'; name.textContent = person.name;
+      card.appendChild(portrait); card.appendChild(name); container.appendChild(card);
+    }
+    document.getElementById('search-actors-count').textContent = searchActorTotal ? searchActorTotal : '';
+    var remaining = searchActorTotal - searchActorStart - searchActorResults.length;
+    document.getElementById('search-actors-edge').textContent = remaining > 0 ? '› +' + remaining : '';
+  }
+
+  function loadSearchActors(start, selectLast) {
+    var revision = peopleRevision;
+    var term = searchInput.value.replace(/^\s+|\s+$/g, '');
+    var focusBefore = focused;
+    var status = document.getElementById('search-actors-status');
+    var retry = document.getElementById('search-actors-retry');
+    if (!term || searchActorRequest || searchMode !== 'movies' || searchActorId || page !== 'suche') { return; }
+    status.textContent = searchActorResults.length ? '' : 'Schauspieler werden geladen …';
+    retry.setAttribute('aria-disabled', 'true');
+    searchActorRequest = jellyfin.searchPeople(term, start, 5, function (error, result) {
+      if (revision !== peopleRevision || page !== 'suche' || searchActorId || searchMode !== 'movies' || term !== searchInput.value.replace(/^\s+|\s+$/g, '')) { return; }
+      searchActorRequest = null;
+      if (error && error.type === 'unauthorized') { sessionExpired(); return; }
+      if (error || !result) {
+        status.textContent = 'Schauspieler konnten nicht geladen werden.';
+        retry.style.display = 'inline-block';
+        retry.setAttribute('aria-disabled', 'false');
+        return;
+      }
+      if (start !== searchActorStart && focused !== focusBefore) { return; }
+      if (focused && focused.getAttribute('data-zone') === 'search-actors' && focused !== focusBefore) { return; }
+      searchActorStart = start; searchActorTotal = result.total; searchActorResults = result.items;
+      status.textContent = result.items.length ? '' : 'Keine Schauspieler gefunden.';
+      renderSearchActors();
+      if (focused === focusBefore && focused && (focused.getAttribute('data-zone') === 'search-actors' || focused === retry) && !modal) {
+        var actors = nodesForZone('search-actors');
+        focusElement(actors[selectLast ? actors.length - 1 : 0] || searchInput);
+      }
+      retry.style.display = 'none';
+      retry.setAttribute('aria-disabled', 'false');
+    });
+  }
+
   function searchPeople(start, selectLast) {
     var term = searchInput.value.replace(/^\s+|\s+$/g, '');
     var revision;
@@ -932,6 +1147,16 @@
     var container = document.getElementById('section-cards');
     var empty = document.getElementById('empty-state');
     abortPeople();
+    if (term !== searchActorTerm) {
+      removeClass(sectionView, 'has-no-movie-results');
+      if (focused && /^(search-actors|search-actors-retry)$/.test(focused.getAttribute('data-zone'))) { focusElement(searchInput); }
+      searchActorTerm = term; searchActorResults = []; searchActorStart = 0; searchActorTotal = 0;
+      renderSearchActors();
+      document.getElementById('search-actors-status').textContent = '';
+      document.getElementById('search-actors-retry').style.display = 'none';
+    }
+    document.getElementById('search-actors-section').style.display = term && searchMode === 'movies' ? 'block' : 'none';
+    if (searchMode === 'movies') { document.getElementById('section-title').textContent = term ? 'Filme' : ''; }
     start = typeof start === 'number' ? start : 0;
     if (!start && !selectLast) { while (container.firstChild) { container.removeChild(container.firstChild); } }
     if (!term) { empty.textContent = ''; empty.style.display = 'none'; return; }
@@ -940,18 +1165,26 @@
     revision = peopleRevision;
     peopleTimer = window.setTimeout(function () {
       peopleTimer = null;
+      if (searchMode === 'movies' && !searchActorResults.length) { loadSearchActors(searchActorStart, false); }
       peopleRequest = jellyfin[searchMode === 'people' ? 'searchPeople' : (searchMode === 'series' ? 'searchSeries' : 'searchMovies')](term, start, 5, function (error, result) {
         var i, item, card, poster, image, title;
         if (revision !== peopleRevision || page !== 'suche' || searchActorId) { return; }
         peopleRequest = null;
         if (error && error.type === 'unauthorized') { sessionExpired(); return; }
-        if (error || !result) { empty.textContent = 'Suche fehlgeschlagen.'; return; }
+        if (error || !result) {
+          empty.textContent = 'Suche fehlgeschlagen.';
+          if (searchMode === 'movies' && !container.children.length) { addClass(sectionView, 'has-no-movie-results'); }
+          return;
+        }
         if ((start || selectLast) && focused !== focusBefore && focused && focused.getAttribute('data-zone') === 'cards') { empty.style.display = 'none'; return; }
         peopleStart = start; peopleTotal = result.total;
+        if (searchMode === 'movies' && !result.items.length) { addClass(sectionView, 'has-no-movie-results'); }
+        else { removeClass(sectionView, 'has-no-movie-results'); }
         if (searchMode === 'movies') { movieItems = result.items; }
         while (container.firstChild) { container.removeChild(container.firstChild); }
         empty.style.display = result.items.length ? 'none' : 'block';
         empty.textContent = searchMode === 'people' ? 'Keine Schauspieler gefunden.' : (searchMode === 'series' ? 'Keine Serien gefunden.' : 'Keine Filme gefunden.');
+        if (searchMode === 'movies' && result.items.length) { container.appendChild(movieListPosition(start, result.items.length, result.total)); }
         for (i = 0; i < result.items.length; i += 1) {
           item = result.items[i]; card = document.createElement('button'); card.type = 'button'; card.className = 'media-card';
           card.setAttribute('data-zone', 'cards');
@@ -1012,16 +1245,43 @@
     else { seriesContext = null; renderSection(); focusElement(searchInput); }
   }
 
+  function personFact(list, label, value) {
+    var fact = document.createElement('div');
+    var term = document.createElement('dt');
+    var description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    fact.appendChild(term);
+    fact.appendChild(description);
+    list.appendChild(fact);
+  }
+
+  function biographyPreview(overview) {
+    var text = overview.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    var excerpt;
+    if (text.length <= 210) { return text; }
+    excerpt = text.substring(0, 210).replace(/\s+\S*$/, '');
+    return (excerpt || text.substring(0, 210)) + ' …';
+  }
+
   function openActor(id, name) {
     var searchCards = null;
     var cardNodes;
     var i;
     if (!id || !isConnected() || !jellyfin || typeof jellyfin.actorMovies !== 'function') { return; }
-    if (modal === 'detail' && page === 'suche' && !searchActorId) {
+    if (page === 'suche' && !searchActorId && (modal === 'detail' || searchMode === 'people' || searchMode === 'movies')) {
       searchCards = []; cardNodes = document.getElementById('section-cards').children;
       for (i = 0; i < cardNodes.length; i += 1) { searchCards.push(cardNodes[i]); }
     }
     actorOrigin = modal === 'detail' ? { page: page, movieId: activeMovieId, actorId: id, actorFilter: searchActorId, items: movieItems, pages: moviePages, start: movieStart, total: movieTotal, collectionId: collectionId, collectionName: collectionName, collectionOrigin: collectionOrigin, searchTerm: searchInput.value, searchMode: searchMode, peopleStart: peopleStart, peopleTotal: peopleTotal, searchCards: searchCards, homeRail: page === 'start' && returnFocus ? returnFocus.getAttribute('data-zone') : '' } : (page === 'start' ? { page: 'start', homeTip: true } : null);
+    if (!actorOrigin && searchCards) {
+      actorOrigin = { page: 'suche', actorId: id, searchTerm: searchInput.value, searchMode: searchMode,
+        peopleStart: peopleStart, peopleTotal: peopleTotal, searchCards: searchCards };
+    }
+    if (actorOrigin && searchCards && searchMode === 'movies') {
+      actorOrigin.searchActors = { items: searchActorResults.slice(), start: searchActorStart, total: searchActorTotal, term: searchActorTerm };
+      actorOrigin.searchMovieStatus = document.getElementById('empty-state').textContent;
+    }
     if (actorOrigin && actorOrigin.movieId) {
       actorOrigin.genres = selectedGenres.slice();
       actorOrigin.actorIdFilter = collectionActorId;
@@ -1039,36 +1299,52 @@
     document.getElementById('person-bio').textContent = '';
     document.getElementById('person-count').textContent = '';
     document.getElementById('person-image').style.backgroundImage = '';
-    document.getElementById('person-line').textContent = 'Große Rollen. Noch größere Geschichten.';
+    document.getElementById('person-line').textContent = '';
+    document.getElementById('person-story').hidden = true;
+    document.getElementById('person-read').hidden = true;
+    document.getElementById('person-reading-text').textContent = '';
     if (seriesEnabled() && typeof jellyfin.actorSeries === 'function') { jellyfin.actorSeries(id, 0, 1, function (error, result) { if (!error && result && page === 'suche' && searchActorId === id) { actorSeriesTotal = result.total; updatePersonCount(); } }); }
     if (typeof jellyfin.personDetails === 'function') {
       jellyfin.personDetails(id, function (error, person) {
-        var birth, end, age, facts = [], viewer;
+        var birth, end, age, date, line = '', viewer;
+        var facts = document.getElementById('person-facts');
+        var bio = document.getElementById('person-bio');
+        var overview;
         if (page !== 'suche' || searchActorId !== id || error || !person) { return; }
         document.getElementById('person-name').textContent = person.name;
         if (person.imageUrl) { document.getElementById('person-image').style.backgroundImage = 'url("' + person.imageUrl.replace(/["\\\n\r]/g, '') + '"), url("assets/portrait.svg")'; }
         birth = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(person.born);
         end = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(person.died);
         if (birth) {
-          facts.push('Geboren ' + birth[3] + '.' + birth[2] + '.' + birth[1]);
-          var today = end ? new Date(Number(end[1]), Number(end[2]) - 1, Number(end[3])) : new Date();
-          age = today.getFullYear() - Number(birth[1]) - (today.getMonth() + 1 < Number(birth[2]) || (today.getMonth() + 1 === Number(birth[2]) && today.getDate() < Number(birth[3])) ? 1 : 0);
-          if (age >= 0 && age < 120) { facts.push(end ? '† mit ' + age + ' Jahren' : age + ' Jahre'); }
-          if (!end && age >= 70 && age < 120) { viewer = document.getElementById('auth-user').value.replace(/^\s+|\s+$/g, '').substring(0, 32); document.getElementById('person-line').textContent = 'Eine Legende mit ordentlich Leinwandkilometern' + (viewer ? ', ' + viewer : '') + '.'; }
+          date = end ? new Date(Number(end[1]), Number(end[2]) - 1, Number(end[3])) : new Date();
+          age = date.getFullYear() - Number(birth[1]) - (date.getMonth() + 1 < Number(birth[2]) || (date.getMonth() + 1 === Number(birth[2]) && date.getDate() < Number(birth[3])) ? 1 : 0);
+          if (age < 0 || age >= 120) { age = null; }
+          personFact(facts, 'Geboren', birth[3] + '.' + birth[2] + '.' + birth[1] + (!end && age !== null ? ' · ' + age + ' Jahre' : ''));
         }
-        if (end) { facts.push('Gestorben ' + end[3] + '.' + end[2] + '.' + end[1]); }
-        if (person.name.toLowerCase() === 'keanu reeves') { viewer = document.getElementById('auth-user').value.replace(/^\s+|\s+$/g, '').substring(0, 32); document.getElementById('person-line').textContent = 'Echsenmensch? Wir stellen nur Fragen' + (viewer ? ', ' + viewer : '') + '.'; }
-        else if (person.name.toLowerCase() === 'robert de niro') { document.getElementById('person-line').textContent = 'You talkin’ to me? Ja, genau dich meinen wir.'; }
-        if (person.birthplace && typeof person.birthplace === 'string') { facts.push(person.birthplace.substring(0, 55)); }
-        document.getElementById('person-facts').textContent = facts.join('  ·  ');
-        if (person.overview) { var bioText = person.overview.replace(/\s+/g, ' '), bioMatch = /^.{1,150}?[.!?](?:\s|$)/.exec(bioText), firstSentence = bioMatch ? bioMatch[0].replace(/\s+$/, '') : bioText; document.getElementById('person-bio').textContent = firstSentence.length <= 150 ? firstSentence : firstSentence.substring(0, 147).replace(/\s+\S*$/, '') + ' …'; }
+        if (end) { personFact(facts, 'Gestorben', end[3] + '.' + end[2] + '.' + end[1] + (typeof age === 'number' ? ' · mit ' + age + ' Jahren' : '')); }
+        if (typeof person.birthplace === 'string' && person.birthplace) { personFact(facts, 'Geburtsort', person.birthplace); }
+        if (person.name.toLowerCase() === 'keanu reeves') {
+          viewer = document.getElementById('auth-user').value.replace(/^\s+|\s+$/g, '').substring(0, 32);
+          line = 'Echsenmensch? Wir stellen nur Fragen' + (viewer ? ', ' + viewer : '') + '.';
+        } else if (person.name.toLowerCase() === 'robert de niro') { line = 'You talkin’ to me? Ja, genau dich meinen wir.'; }
+        overview = (person.overview || '').replace(/^\s+|\s+$/g, '');
+        bio.textContent = biographyPreview(overview);
+        document.getElementById('person-line').textContent = line;
+        document.getElementById('person-story').hidden = !overview && !line;
+        if (overview) {
+          document.getElementById('person-reading-text').textContent = overview;
+          document.getElementById('person-read').hidden = bio.textContent === overview.replace(/\s+/g, ' ');
+        }
       });
     }
-    renderSection(); loadMovies(0, false, true);
+    renderSection();
+    document.getElementById('empty-state').textContent = 'Filme werden geladen …';
+    focusElement(document.getElementById('actor-back'));
+    loadMovies(0, false, true);
   }
 
   function updatePersonCount() {
-    document.getElementById('person-count').textContent = actorMovieCount === null ? '' : actorMovieCount + (actorMovieCount === 1 ? ' Film' : ' Filme') + (!seriesEnabled() || actorSeriesTotal === null ? '' : ' · ' + actorSeriesTotal + (actorSeriesTotal === 1 ? ' Serie' : ' Serien')) + ' in deiner Mediathek';
+    document.getElementById('person-count').textContent = actorMovieCount === null ? '' : actorMovieCount + (actorMovieCount === 1 ? ' Film' : ' Filme') + (!seriesEnabled() || actorSeriesTotal === null ? '' : ' · ' + actorSeriesTotal + (actorSeriesTotal === 1 ? ' Serie' : ' Serien'));
   }
 
   function backToPeople() {
@@ -1078,6 +1354,27 @@
     actorOrigin = null;
     if (origin) {
       if (origin.homeTip) { setPage('start'); focusElement(currentNav()); return; }
+      if (!origin.movieId && origin.searchCards) {
+        abortMovies(); searchActorId = ''; moviePages = []; movieItems = [];
+        searchInput.value = origin.searchTerm; searchMode = origin.searchMode;
+        peopleStart = origin.peopleStart; peopleTotal = origin.peopleTotal;
+        renderSection(); abortPeople();
+        var results = document.getElementById('section-cards');
+        var actorCard;
+        while (results.firstChild) { results.removeChild(results.firstChild); }
+        for (i = 0; i < origin.searchCards.length; i += 1) {
+          results.appendChild(origin.searchCards[i]);
+          if (origin.searchCards[i].getAttribute('data-actor-id') === origin.actorId) { actorCard = origin.searchCards[i]; }
+        }
+        document.getElementById('empty-state').style.display = 'none';
+        restoreSearchActors(origin);
+        var restoredActors = nodesForZone('search-actors');
+        for (i = 0; i < restoredActors.length; i += 1) {
+          if (restoredActors[i].getAttribute('data-actor-id') === origin.actorId) { actorCard = restoredActors[i]; }
+        }
+        focusElement(actorCard || searchInput);
+        return;
+      }
       if (origin.page === 'start') {
         homeRestore = origin;
         setPage('start');
@@ -1102,6 +1399,7 @@
         while (container.firstChild) { container.removeChild(container.firstChild); }
         for (i = 0; i < origin.searchCards.length; i += 1) { container.appendChild(origin.searchCards[i]); }
         document.getElementById('empty-state').style.display = 'none';
+        restoreSearchActors(origin);
       }
       cards = activeCards();
       for (i = 0; i < cards.length; i += 1) {
@@ -1113,6 +1411,20 @@
     }
     abortMovies(); searchActorId = ''; moviePages = []; movieItems = [];
     renderSection(); focusElement(searchInput);
+  }
+
+  function restoreSearchActors(origin) {
+    if (!origin.searchActors) { return; }
+    searchActorResults = origin.searchActors.items; searchActorStart = origin.searchActors.start;
+    searchActorTotal = origin.searchActors.total; searchActorTerm = origin.searchActors.term;
+    renderSearchActors();
+    document.getElementById('search-actors-status').textContent = searchActorResults.length ? '' : 'Keine Schauspieler gefunden.';
+    document.getElementById('search-actors-section').style.display = 'block';
+    if (origin.searchCards && !origin.searchCards.length) {
+      addClass(sectionView, 'has-no-movie-results');
+      document.getElementById('empty-state').style.display = 'block';
+      document.getElementById('empty-state').textContent = origin.searchMovieStatus || 'Keine Filme gefunden.';
+    }
   }
 
   function cancelCollectionActorSearch() {
@@ -1512,17 +1824,27 @@
     document.getElementById('discover-heading').style.display = discover || searching ? 'block' : 'none';
     document.getElementById('page-title').textContent = page === 'sammlungen' && collectionId ? collectionName : data.title;
     document.getElementById('actor-back').style.display = page === 'suche' && (searchActorId || seriesContext) ? 'inline-block' : 'none';
-    document.getElementById('actor-back').textContent = seriesContext && seriesContext.seasonId ? 'Zurück zu Staffeln' :
-      (searchActorId && actorOrigin ? (actorOrigin.movieId ? 'Zurück zum Film' : 'Zurück zu Start') : 'Zurück zur Suche');
+    document.getElementById('actor-back').setAttribute('aria-label', seriesContext && seriesContext.seasonId ? 'Zurück zu Staffeln' :
+      (searchActorId && actorOrigin && actorOrigin.movieId ? 'Zurück zum Film' :
+        (searchActorId && actorOrigin && actorOrigin.homeTip ? 'Zurück zu Start' : 'Zurück zur Suche')));
     document.getElementById('page-description').textContent = page === 'filme' ? '' : data.description;
     document.getElementById('section-title').textContent = page === 'filme' ? '' : data.heading;
     sectionView.className = isConnected() && isMoviePage() ? 'section-view is-movies' + (page === 'merkliste' || page === 'filme' || (page === 'sammlungen' && collectionId) ? ' has-filter' : '') : (page === 'filme' ? 'section-view is-discover' : 'section-view');
     if (page === 'sammlungen' && collectionId) { sectionView.className += ' is-collection-page'; }
     if (discover && isConnected()) { sectionView.className += ' is-discovery-browse'; }
+    if (page === 'klassiker') { sectionView.className += ' is-classics'; }
+    document.getElementById('classics-heading').style.display = page === 'klassiker' ? 'block' : 'none';
     if (searching) { sectionView.className += ' is-discovery-search'; }
+    if (searching && isConnected() && searchMode === 'movies') {
+      sectionView.className += ' has-search-actors';
+      document.getElementById('section-title').textContent = searchInput.value ? 'Filme' : '';
+    }
+    document.getElementById('search-actors-section').style.display = 'none';
     updateCollectionNext(false);
-    document.getElementById('person-hero').style.display = page === 'suche' && searchActorId ? 'block' : 'none';
-    if (page === 'suche' && searchActorId) { sectionView.className += ' is-person-page'; }
+    var personPage = page === 'suche' && !!searchActorId;
+    document.getElementById('person-hero').style.display = personPage ? 'block' : 'none';
+    document.getElementById('person-filmography').hidden = !personPage;
+    if (personPage) { sectionView.className += ' is-person-page'; }
     document.getElementById('favorites-filter').style.display = isConnected() && (page === 'merkliste' || page === 'filme') ? 'inline-block' : 'none';
     renderFilterValue('favorites-filter', discover ? discoverChoiceLabel('favorites-filter', discoverStatus) : (favoriteFilter === 'unplayed' ? 'Nicht als gesehen markiert' : (favoriteFilter === 'played' ? 'Gesehen' : 'Alle Filme')), 'Status', discoverStatus !== 'all');
     renderGenreFilter();
@@ -1537,7 +1859,8 @@
     document.getElementById('search-wrap').style.display = searching ? 'block' : 'none';
     document.getElementById('search-mode').style.display = isConnected() && searching ? 'inline-block' : 'none';
     document.getElementById('series-search').style.display = seriesEnabled() && isConnected() && searching ? 'inline-block' : 'none';
-    document.getElementById('search-mode').textContent = searchMode === 'people' ? 'Schauspieler' : 'Filme';
+    document.getElementById('search-mode').textContent = searchMode === 'people' ? 'Schauspieler' : 'Alle';
+    document.getElementById('search-mode').setAttribute('aria-label', searchMode === 'people' ? 'Suchbereich Schauspieler' : 'Suchbereich Filme und Schauspieler');
     document.getElementById('series-search').setAttribute('aria-pressed', searchMode === 'series' ? 'true' : 'false');
     document.getElementById('people-section').style.display = page === 'filme' ? 'block' : 'none';
     if (isConnected()) {
@@ -1555,7 +1878,7 @@
         empty.textContent = movieNeedsRefresh ? 'Die Filmliste hat sich geändert. Filme erneut öffnen.' : 'Keine Filme gefunden.';
       } else if (page === 'suche') {
         document.getElementById('section-cards').className = 'cards';
-        searchInput.placeholder = searchMode === 'people' ? 'Schauspieler suchen' : (searchMode === 'series' ? 'Serien suchen' : 'Filme suchen');
+        searchInput.placeholder = searchMode === 'people' ? 'Schauspieler suchen' : (searchMode === 'series' ? 'Serien suchen' : 'Filme oder Schauspieler suchen');
         searchInput.setAttribute('aria-label', searchInput.placeholder);
         searchPeople();
       } else {
@@ -1622,10 +1945,10 @@
     var rail = document.getElementById(element.getAttribute('data-zone') || '');
     if (!rail || !library.contains(rail) || !rail.contains(element)) { return 0; }
     var first = firstHomeMovie();
-    var section = rail.parentNode;
+    var section = rail.id === 'home-shortcuts' ? rail : rail.parentNode;
     var top = section.offsetTop;
     var bottom = top + section.offsetHeight;
-    if (first && rail.contains(first) && bottom <= library.clientHeight) { return 0; }
+    if ((rail.id === 'home-shortcuts' || (first && rail.contains(first))) && bottom <= library.clientHeight) { return 0; }
     return Math.min(top, Math.max(library.scrollTop, bottom - library.clientHeight));
   }
 
@@ -1652,36 +1975,51 @@
       appendCardMetadata(card, item, true);
       container.appendChild(card);
     }
+    container.parentNode.querySelector('.rail-count').textContent = rail.total ? (rail.total === 1 ? '1 Film' : rail.total + ' Filme') : '';
+    if (rail.start > 0 && rail.items.length) { appendRailEdge(container, 'rail-edge-previous', ''); }
+    var remaining = rail.total - rail.start - rail.items.length;
+    if (remaining > 0 && rail.items.length) { appendRailEdge(container, 'rail-edge-next', 'Noch ' + remaining); }
+  }
+
+  function appendRailEdge(container, direction, label) {
+    var edge = document.createElement('span');
+    edge.className = 'rail-edge ' + direction;
+    if (label) {
+      var count = document.createElement('span');
+      count.textContent = label;
+      edge.appendChild(count);
+    } else { edge.setAttribute('aria-hidden', 'true'); }
+    container.appendChild(edge);
   }
 
   function loadHomeRail(rail, start, focusIndex) {
     var revision = homeRevision;
     var focusBefore = focused;
     var status = document.getElementById('home-' + rail.id + '-status');
+    var shortcutNote = rail.id === 'latest' ? document.getElementById('home-shortcut-latest-note') : null;
     if (rail.request || !jellyfin || typeof jellyfin[rail.method] !== 'function') { return; }
     status.textContent = 'Filme werden geladen …';
+    if (shortcutNote && !rail.items.length) { shortcutNote.textContent = 'Wird geladen …'; }
     rail.request = jellyfin[rail.method](start, 5, function (error, result) {
       if (revision !== homeRevision) { return; }
       rail.request = null;
       if (error && error.type === 'unauthorized') { sessionExpired(); return; }
-      if (error || !result || !result.items || typeof result.total !== 'number') { status.textContent = 'Filme konnten nicht geladen werden.'; return; }
+      if (error || !result || !result.items || typeof result.total !== 'number') {
+        status.textContent = 'Filme konnten nicht geladen werden.';
+        if (shortcutNote && !rail.items.length) { shortcutNote.textContent = 'Erneut versuchen'; }
+        return;
+      }
       var liveCards = homeCards(rail);
       var liveIndex = indexOfNode(liveCards, focused);
       var liveId = liveIndex >= 0 ? focused.getAttribute('data-movie-id') : null;
       var liveElement = focused;
       rail.start = start; rail.total = result.total; rail.items = result.items; rail.loaded = true; renderHomeRail(rail);
       if (rail.id === 'resume') { document.getElementById('home-resume').parentNode.style.display = result.total === 0 ? 'none' : ''; }
+      if (rail.id === 'recent') { document.getElementById('home-recent').parentNode.style.display = result.total === 0 ? 'none' : ''; }
       updateHomeGreeting();
       updateHomeCollection();
-      if (rail.id === 'latest' && start === 0 && result.items.length && typeof jellyfin.movieDetails === 'function') {
-        jellyfin.movieDetails(result.items[0].id, function (detailError, movie) {
-          var button = document.getElementById('home-actor');
-          if (revision !== homeRevision || page !== 'start' || detailError || !movie || !movie.people || !movie.people.length) { return; }
-          suggestedActor = movie.people[0]; button.textContent = suggestedActor.name + ' entdecken';
-          button.style.display = suggestedCollection ? 'none' : 'block';
-        });
-      }
-      status.textContent = rail.items.length ? (rail.total > 5 ? (start + 1) + '–' + (start + rail.items.length) + ' / ' + rail.total : '') : (rail.id === 'resume' ? 'Keine begonnenen Filme.' : (rail.id === 'latest' ? 'Keine Filme gefunden.' : 'Noch keine Filme gesehen.'));
+      status.textContent = rail.items.length ? '' : (rail.id === 'resume' ? 'Keine begonnenen Filme.' : (rail.id === 'latest' ? 'Keine Filme gefunden.' : 'Noch keine Filme gesehen.'));
+      if (shortcutNote) { shortcutNote.textContent = rail.items.length ? '' : 'Keine Filme gefunden'; }
       if (liveId && focused === liveElement && !modal && page === 'start' && !(typeof focusIndex === 'number' && liveElement === focusBefore)) {
         var liveNew = homeCards(rail);
         var n;
@@ -1698,7 +2036,11 @@
           if (k === freshCards.length) { focusElement(freshCards[Math.min(focusSnapshot.index, freshCards.length - 1)] || firstHomeCard()); }
         }
       }
-      if (typeof focusIndex === 'number' && focused === focusBefore && !modal && page === 'start') { var cards = homeCards(rail); focusElement(cards[Math.min(focusIndex, cards.length - 1)] || currentNav()); }
+      if (typeof focusIndex === 'number' && focused === focusBefore && !modal && page === 'start') {
+        var cards = homeCards(rail);
+        if (shortcutNote && cards.length) { document.getElementById('home-latest-section').style.display = ''; }
+        focusElement(cards[Math.min(focusIndex, cards.length - 1)] || (shortcutNote ? document.getElementById('home-shortcut-latest') : currentNav()));
+      }
       if (homeRestore && homeRestore.homeRail === 'home-' + rail.id && page === 'start' && !modal) {
         var restore = homeRestore;
         var restoreCards = homeCards(rail);
@@ -1713,14 +2055,16 @@
   var bannerChoice = null;
   var bannerMemory = {};
 
-  function loadHome() {
+  function loadHome(keepGreeting) {
     var i;
     abortHome();
     document.getElementById('home-resume').parentNode.style.display = '';
+    document.getElementById('home-recent').parentNode.style.display = 'none';
+    document.getElementById('home-latest-section').style.display = homeRestore && homeRestore.homeRail === 'home-latest' ? '' : 'none';
     document.getElementById('home-collection').style.display = 'none';
     document.getElementById('home-collection-dismiss').style.display = 'none';
-    document.getElementById('home-actor').style.display = 'none'; suggestedCollection = null; suggestedActor = null;
-    bannerChoice = selectBanner(homeRails[1].start === 0 ? homeRails[1].items[0] : null);
+    suggestedCollection = null;
+    if (!keepGreeting) { bannerChoice = selectBanner(homeRails[1].start === 0 ? homeRails[1].items[0] : null); }
     updateHomeGreeting();
     for (i = 0; i < homeRails.length; i += 1) { var start = homeRestore && homeRestore.homeRail === 'home-' + homeRails[i].id ? homeRails[i].start : 0; homeRails[i].items = []; homeRails[i].start = start; homeRails[i].total = 0; homeRails[i].loaded = false; renderHomeRail(homeRails[i]); loadHomeRail(homeRails[i], start); }
   }
@@ -1746,7 +2090,6 @@
     button.textContent = matches ? 'Sammlung: ' + entry.name : '';
     button.style.display = matches ? 'inline-block' : 'none';
     dismiss.style.display = button.style.display;
-    document.getElementById('home-actor').style.display = !matches && suggestedActor ? 'block' : 'none';
     if (!matches && (focused === button || focused === dismiss)) { focusElement(firstHomeCard()); }
   }
   function dismissHomeCollection() {
@@ -1821,7 +2164,12 @@
 
   function firstHomeMovie() { return homeCards(homeRails[0])[0] || homeCards(homeRails[1])[0] || homeCards(homeRails[2])[0]; }
 
-  function firstHomeCard() { return firstHomeMovie() || (suggestedCollection && document.getElementById('home-collection')) || (suggestedActor && document.getElementById('home-actor')) || document.getElementById('profile-button'); }
+  function firstHomeCard() { return homeCards(homeRails[0])[0] || document.getElementById('home-shortcut-latest'); }
+
+  function closeClassics() {
+    setPage('start');
+    focusElement(document.getElementById('home-shortcut-classics'));
+  }
 
   function refreshHome() {
     var i, zone, cards;
@@ -1851,6 +2199,7 @@
     var nav = nodesForZone('nav');
     var started = diagnostics ? diagnostics.now() : 0;
     var activeIndex = 0;
+    var returningFromClassics = page === 'klassiker';
     var indicator = document.getElementById('nav-indicator');
     var i;
     if (nextPage === page) { focusElement(currentNav()); if (isConnected() && isMoviePage()) { abortMovies(); loadMovies(0, false, true); if (collectionId) { updateCollectionNext(true); } } else if (isConnected() && page === 'start') { loadHome(); } return; }
@@ -1901,7 +2250,7 @@
     sectionView.style.display = page === 'start' ? 'none' : 'block';
     indicator.style.webkitTransform = 'translateY(' + (activeIndex * 72) + 'px)';
     indicator.style.transform = 'translateY(' + (activeIndex * 72) + 'px)';
-    if (page === 'start' && isConnected()) { loadHome(); }
+    if (page === 'start' && isConnected()) { loadHome(returningFromClassics); }
     if (page !== 'start') {
       renderSection();
       if (isConnected() && isMoviePage() && (page !== 'merkliste' || typeof jellyfin.favorites === 'function')) {
@@ -2366,12 +2715,14 @@
     var list = document.getElementById('cast-list');
     var end = Math.min(castItems.length, castStart + castPageSize);
     var remaining = castItems.length - end;
-    var i, person, button, portrait, image, name;
+    var count = document.getElementById('cast-remaining');
+    var i, person, button, portrait, image, name, role;
     castFocus = null;
     while (list.firstChild) { list.removeChild(list.firstChild); }
     for (i = castStart; i < end; i += 1) {
       person = castItems[i]; button = document.createElement('button'); button.type = 'button'; button.className = 'cast-card';
       button.setAttribute('data-zone', 'detail'); button.setAttribute('data-action', 'actor-select'); button.setAttribute('data-actor-id', person.id); button.setAttribute('data-actor-name', person.name);
+      button.setAttribute('aria-label', person.name + (person.role ? ' · ' + person.role : '') + ' · ' + (i + 1) + ' von ' + castItems.length);
       portrait = document.createElement('span'); portrait.className = 'cast-portrait';
       if (person.imageUrl) {
         addClass(portrait, 'has-image');
@@ -2380,11 +2731,13 @@
         portrait.appendChild(image); image.src = person.imageUrl;
       }
       name = document.createElement('span'); name.className = 'cast-name'; name.textContent = person.name;
-      button.appendChild(portrait); button.appendChild(name); list.appendChild(button);
+      role = document.createElement('span'); role.className = 'cast-role'; role.textContent = person.role || '';
+      button.appendChild(portrait); button.appendChild(name); button.appendChild(role); list.appendChild(button);
     }
     document.getElementById('cast-prev').hidden = castStart === 0;
-    document.getElementById('cast-next').hidden = remaining === 0;
-    document.getElementById('cast-remaining').textContent = remaining ? 'Noch ' + remaining : '';
+    document.getElementById('cast-forward').hidden = remaining === 0;
+    count.textContent = remaining ? '+' + remaining : '';
+    count.setAttribute('aria-label', remaining ? remaining + ' weitere Personen' : '');
   }
 
   function toggleFavorite() {
@@ -2494,14 +2847,40 @@
     } else { document.getElementById('cast-status').textContent = 'Besetzung nicht verfügbar.'; }
   }
 
+  function updatePlayerTimeline() {
+    var position = playerAdapter ? playerAdapter.getPosition() : NaN;
+    var duration = playerAdapter ? playerAdapter.getDuration() : NaN;
+    var valid = isFinite(position) && position >= 0 && isFinite(duration) && duration > 0;
+    var timeline = document.getElementById('player-timeline');
+    var seeking = playerResumePending || (playerController && playerController.getState() === 'seeking');
+    timeline.setAttribute('aria-disabled', valid && !seeking ? 'false' : 'true');
+    document.getElementById('player-elapsed').textContent = valid ? clipTime(Math.min(position, duration)) : '—';
+    document.getElementById('player-duration').textContent = valid ? clipTime(duration) : '—';
+    document.getElementById('player-progress').style.width = valid ? Math.max(0, Math.min(100, 100 * position / duration)) + '%' : '0%';
+  }
+
   function playerControls() {
     var controls = document.querySelector('.player-controls');
     if (playerTrackMenu) { return; }
     controls.style.display = 'block';
+    addClass(document.getElementById('player-view'), 'has-hud');
+    document.getElementById('player-exit').style.display = 'block';
+    updatePlayerTimeline();
+    if (playerTimelineTimer === null) {
+      playerTimelineTimer = window.setInterval(function () {
+        if (modal === 'player' && controls.style.display !== 'none') { updatePlayerTimeline(); }
+      }, 500);
+    }
     document.getElementById('clip-entry').style.display = playerController && playerController.getState()==='paused' && playerInfo && !playerIsTrailer && !playerIsClip ? 'block' : 'none';
     if (playerHideTimer !== null) { window.clearTimeout(playerHideTimer); }
     playerHideTimer = window.setTimeout(function () {
-      if (modal === 'player' && playerController && playerController.getState() === 'playing' && !seekRate) { controls.style.display = 'none'; }
+      if (modal === 'player' && playerController && playerController.getState() === 'playing' && !seekRate) {
+        focusElement(document.getElementById('player-toggle'));
+        controls.style.display = 'none';
+        removeClass(document.getElementById('player-view'), 'has-hud');
+        document.getElementById('player-exit').style.display = 'none';
+        document.getElementById('clip-entry').style.display = 'none';
+      }
       playerHideTimer = null;
     }, 5000);
   }
@@ -2685,6 +3064,7 @@
     });
   }
   function playPersonalClip(id) {
+    if (updater && updater.busy()) { return; }
     var revision=clipListRevision,item=activeMovieId,base=clipBase();
     if (clipRequest || !id || !base) { return; }
     document.getElementById('clip-list-status').textContent='Wird geladen …';
@@ -2913,6 +3293,8 @@
     var returnToTrailer = playerIsTrailer;
     var returnToClips = playerIsClip;
     playerRevision += 1;
+    if (playerTimelineTimer !== null) { window.clearInterval(playerTimelineTimer); playerTimelineTimer = null; }
+    document.getElementById('player-exit').style.display = 'none';
     stopFastSeek();
     if (clipSeekTimer!==null) { window.clearTimeout(clipSeekTimer); clipSeekTimer=null; }
     clipSelection=null; clipRestorePending=false; clipSeekPending=false; clipSeekDirty=false;
@@ -2937,6 +3319,10 @@
     var api = window.webapis && window.webapis.avplay;
     var title = document.getElementById('detail-title').textContent;
     if (!isConnected() || !targetId || playerRequest || playerController) { return; }
+    if (updater && updater.busy()) {
+      document.getElementById('detail-footnote').textContent = 'Smairys wird aktualisiert.';
+      return;
+    }
     if (!api || !window.SMAIRYS_AVPLAY || typeof jellyfin.playbackInfo !== 'function') {
       document.getElementById('detail-footnote').textContent = 'Wiedergabe auf diesem Gerät nicht verfügbar.'; return;
     }
@@ -3054,6 +3440,7 @@
   function activate(element) {
     var action = element && element.getAttribute('data-action');
     var targetPage = element && element.getAttribute('data-page');
+    if (element && element.id === 'player-timeline' && element.getAttribute('aria-disabled') === 'true') { return; }
     if (modal === 'player' && seekRate) { stopFastSeek('Spulen beendet.'); return; }
     if (action === 'login-submit') { submitLogin(); }
     else if (action === 'login-server') { if (loginBusy) { return; } document.getElementById('login-server-input').value = serverInput.value; document.getElementById('login-server-box').style.display = 'block'; focusElement(document.getElementById('login-server-input')); }
@@ -3062,6 +3449,7 @@
     else if (targetPage === 'filme' && page === 'suche' && !searchActorId && !seriesContext) { closeDiscoverSearch(); }
     else if (targetPage) { setPage(targetPage); }
     else if (action === 'connection') { openConnection(); }
+    else if (action === 'app-update' && updater && !modal) { updater.install(); }
     else if (action === 'close-connection') { closeConnection(); }
     else if (action === 'check') { checkServer(); }
     else if (action === 'phone-open') { showPhoneConnection(); }
@@ -3104,7 +3492,6 @@
     else if (action === 'collection-open') { openCollection(element.getAttribute('data-movie-id')); }
     else if (action === 'home-collection') { openSuggestedCollection(); }
     else if (action === 'home-collection-dismiss') { dismissHomeCollection(); }
-    else if (action === 'home-actor' && suggestedActor) { openActor(suggestedActor.id, suggestedActor.name); }
     else if (action === 'collection-actor-open') { openCollectionActor(); }
     else if (action === 'collection-actor-close') { closeCollectionActor(); }
     else if (action === 'collection-actor-clear') { applyCollectionActor('', ''); }
@@ -3161,12 +3548,32 @@
     }
     else if (action === 'discover-search') { openDiscoverSearch(); }
     else if (action === 'movie-retry') { loadMovies(0, false, true); }
+    else if (action === 'home-shortcut-latest') {
+      var latestCard = homeCards(homeRails[1])[0];
+      if (latestCard) { document.getElementById('home-latest-section').style.display = ''; focusElement(latestCard); }
+      else if (!homeRails[1].request) { loadHomeRail(homeRails[1], 0, 0); }
+    }
+    else if (action === 'home-shortcut-classics' && isConnected()) { setPage('klassiker'); focusElement(document.getElementById('classics-back')); }
+    else if (action === 'classics-back') { closeClassics(); }
     else if (action === 'discover-search-close') { closeDiscoverSearch(); }
+    else if (action === 'search-actors-retry') { loadSearchActors(searchActorStart, false); }
     else if (action === 'search-mode' || action === 'series-search') { if (action === 'series-search' && !seriesEnabled()) { return; } searchMode = action === 'series-search' ? 'series' : (searchMode === 'movies' ? 'people' : 'movies'); peopleStart = 0; peopleTotal = 0; renderSection(); focusElement(element); }
     else if (action === 'series-open') { seriesContext = { seriesId: element.getAttribute('data-series-id'), seriesName: element.getAttribute('data-series-name'), seasonId: '', seasonName: '', seasonStart: 0 }; abortPeople(); renderSection(); loadSeriesChildren(0, false); }
     else if (action === 'season-open' && seriesContext) { seriesContext.seasonStart = peopleStart; seriesContext.seasonId = element.getAttribute('data-season-id'); seriesContext.seasonName = element.getAttribute('data-season-name'); renderSection(); loadSeriesChildren(0, false); }
     else if (action === 'movie-detail') { openMovie(element.getAttribute('data-movie-id')); if (seriesContext && modal === 'detail') { document.querySelector('.detail-cast').style.display = 'none'; } }
     else if (action === 'actor-select') { openActor(element.getAttribute('data-actor-id'), element.getAttribute('data-actor-name')); }
+    else if (action === 'person-read') {
+      document.getElementById('person-reading-title').textContent = document.getElementById('person-name').textContent;
+      document.getElementById('person-reading').style.display = 'block';
+      document.getElementById('person-reading-text').scrollTop = 0;
+      modal = 'person-reading';
+      focusElement(document.getElementById('person-reading-close'));
+    }
+    else if (action === 'person-reading-close') {
+      document.getElementById('person-reading').style.display = 'none';
+      modal = '';
+      focusElement(document.getElementById('person-read'));
+    }
     else if (action === 'actor-back') { if (seriesContext) { backSeries(); } else { backToPeople(); } }
     else if (action === 'play-movie') { startPlayer(); }
     else if (action === 'clips-open') { openClipList(); }
@@ -3370,11 +3777,25 @@
         }
         if (action === 'forget-profile') { if (key === 38) { focusElement(activeMotion); } return true; }
       }
-      if (modal === 'reading') {
-        if (key === 38 || key === 40) { document.getElementById('reading-text').scrollTop += key === 40 ? 300 : -300; }
+      if (modal === 'reading' || modal === 'person-reading') {
+        var readingText = document.getElementById(modal === 'reading' ? 'reading-text' : 'person-reading-text');
+        if (key === 38 || key === 40) { readingText.scrollTop += key === 40 ? 300 : -300; }
         return true;
       }
       if (focused && focused.tagName === 'INPUT' && (key === 37 || key === 39)) { return false; }
+      if (modal === 'detail' && isConnected()) {
+        var detailActions = Array.prototype.filter.call(document.querySelectorAll('.detail-copy [data-zone="detail"]'), isDisplayed);
+        var detailActionIndex = indexOfNode(detailActions, focused);
+        if (focused === document.getElementById('detail-close')) {
+          if (key === 40 || key === 39) { focusElement(detailActions[0]); }
+          return true;
+        }
+        if (detailActionIndex >= 0 && key === 38) { focusElement(document.getElementById('detail-close')); return true; }
+        if (detailActionIndex >= 0 && (key === 37 || key === 39)) {
+          focusElement(detailActions[detailActionIndex + (key === 37 ? -1 : 1)]);
+          return true;
+        }
+      }
       if (modal === 'detail' && isConnected() && document.getElementById('cast-list').offsetWidth) {
         var castNodes = document.querySelectorAll('#cast-list [data-zone="detail"]');
         var castIndex = indexOfNode(castNodes, focused);
@@ -3413,17 +3834,40 @@
       else if (key === 38) { moveWithin('nav', -1); }
       else if (key === 40) { moveWithin('nav', 1); }
       else if (key === 39 && page === 'filme') { focusElement(document.getElementById('discover-search')); }
+      else if (key === 39 && page === 'klassiker') { focusElement(activeCards()[0] || document.getElementById('classics-back')); }
       else if (key === 39) { focusElement(page === 'start' ? (isConnected() ? firstHomeCard() : nodesForZone('hero')[0]) : (seriesContext ? (activeCards()[0] || document.getElementById('actor-back')) : (page === 'suche' && !searchActorId ? searchInput : (page === 'merkliste' && isConnected() ? document.getElementById('favorites-filter') : (activeCards()[0] || (page === 'sammlungen' && collectionId && isConnected() ? document.getElementById('collection-actor-filter') : document.getElementById('profile-button'))))))); }
     } else if (zone === 'profile') {
+      if (key === 39 && focused.id === 'profile-button' && isDisplayed(document.getElementById('app-update'))) {
+        focusElement(document.getElementById('app-update'));
+        return true;
+      }
+      if (key === 37 && focused.id === 'app-update') {
+        focusElement(document.getElementById('profile-button'));
+        return true;
+      }
       if (key === 37) { var topFilters = nodesForZone('favorites-filter'); focusElement(focused.id === 'profile-button' && topFilters.length ? topFilters[topFilters.length - 1] : (focused.id === 'profile-button' && (searchActorId || seriesContext) ? document.getElementById('actor-back') : currentNav())); }
       else if (key === 39 && focused.id === 'actor-back') { focusElement(document.getElementById('profile-button')); }
+      else if (key === 40 && searchActorId) { focusElement(nodesForZone('person')[0] || activeCards()[0] || nodesForZone('movie-retry')[0] || document.getElementById('actor-back')); }
       else if (key === 40) { focusElement(page === 'start' ? (isConnected() ? firstHomeCard() : nodesForZone('hero')[0]) : (page === 'suche' && !isConnected() ? searchInput : (activeCards()[0] || currentNav()))); }
+    } else if (zone === 'person') {
+      if (key === 38) { focusElement(document.getElementById('actor-back')); }
+      else if (key === 40) { focusElement(nearestHorizontal(focused, activeCards()) || nodesForZone('movie-retry')[0]); }
+      else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'home-collection') {
       if (key === 37 && focused.id === 'home-collection-dismiss') { focusElement(document.getElementById('home-collection')); }
       else if (key === 37) { focusElement(currentNav()); }
       else if (key === 39 && focused.id === 'home-collection') { focusElement(document.getElementById('home-collection-dismiss')); }
       else if (key === 38 || key === 39) { focusElement(document.getElementById('profile-button')); }
-      else if (key === 40) { focusElement(homeCards(homeRails[0])[0] || homeCards(homeRails[1])[0] || homeCards(homeRails[2])[0] || currentNav()); }
+      else if (key === 40) { focusElement(firstHomeCard()); }
+    } else if (zone === 'home-shortcuts') {
+      if (key === 37) { focusElement(focused.id === 'home-shortcut-latest' ? currentNav() : document.getElementById('home-shortcut-latest')); }
+      else if (key === 39 && focused.id === 'home-shortcut-latest') { focusElement(document.getElementById('home-shortcut-classics')); }
+      else if (key === 38) { focusElement(nearestHorizontal(focused, homeCards(homeRails[0])) || (suggestedCollection && document.getElementById('home-collection')) || document.getElementById('profile-button')); }
+      else if (key === 40) { focusElement(nearestHorizontal(focused, homeCards(homeRails[2]))); }
+    } else if (zone === 'classics-back') {
+      if (key === 37) { focusElement(currentNav()); }
+      else if (key === 38) { focusElement(document.getElementById('profile-button')); }
+      else if (key === 40) { focusElement(activeCards()[0] || (isDisplayed(document.getElementById('movie-retry')) && document.getElementById('movie-retry'))); }
     } else if (zone === 'home-resume' || zone === 'home-latest' || zone === 'home-recent') {
       var railIndex = zone === 'home-resume' ? 0 : (zone === 'home-latest' ? 1 : 2);
       var rail = homeRails[railIndex];
@@ -3433,11 +3877,15 @@
       else if (key === 39 && index === cards.length - 1 && rail.start + cards.length < rail.total) { loadHomeRail(rail, rail.start + 5, 0); }
       else if (key === 39) { focusElement(cards[Math.min(index + 1, cards.length - 1)]); }
       else if (key === 38 || key === 40) {
+        if ((key === 40 && railIndex === 0) || (key === 38 && (railIndex === 1 || (railIndex === 2 && !isDisplayed(document.getElementById('home-latest-section')))))) {
+          focusElement(nearestHorizontal(focused, nodesForZone('home-shortcuts')));
+          return true;
+        }
         var step = key === 38 ? -1 : 1;
         var next = railIndex + step;
         while (next >= 0 && next < homeRails.length && !homeCards(homeRails[next]).length) { next += step; }
         if (next >= 0 && next < homeRails.length) { var otherCards = homeCards(homeRails[next]); focusElement(otherCards[Math.min(index, otherCards.length - 1)]); }
-        else if (key === 38) { focusElement(suggestedCollection ? document.getElementById('home-collection') : (suggestedActor ? document.getElementById('home-actor') : document.getElementById('profile-button'))); }
+        else if (key === 38) { focusElement(suggestedCollection ? document.getElementById('home-collection') : document.getElementById('profile-button')); }
       }
     } else if (zone === 'hero') {
       if (key === 37 && indexOfNode(nodesForZone('hero'), focused) === 0) { focusElement(currentNav()); }
@@ -3459,9 +3907,23 @@
       }
       else if (key === 38 && isConnected() && isMoviePage() && movieStart > 0 && !movieNeedsRefresh) { loadMovies(Math.max(0, movieStart - 5), index); }
       else if (key === 38 && page === 'filme') { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
-      else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (seriesContext ? document.getElementById('actor-back') : (page === 'suche' && !searchActorId ? searchInput : (searchActorId ? document.getElementById('actor-back') : (cardFilters.length ? cardFilters[0] : document.getElementById('profile-button'))))))); }
+      else if (key === 38 && page === 'klassiker') { focusElement(document.getElementById('classics-back')); }
+      else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (seriesContext ? document.getElementById('actor-back') : (page === 'suche' && !searchActorId ? searchInput : (searchActorId ? (nodesForZone('person')[0] || document.getElementById('actor-back')) : (cardFilters.length ? cardFilters[0] : document.getElementById('profile-button'))))))); }
       else if (key === 40 && isConnected() && isMoviePage() && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, index); }
+      else if (key === 40 && page === 'suche' && !searchActorId && searchMode === 'movies') { focusElement(nearestHorizontal(focused, nodesForZone('search-actors')) || nodesForZone('search-actors-retry')[0]); }
       else if (key === 40 && page === 'filme') { focusElement(nodesForZone('people')[0]); }
+    } else if (zone === 'search-actors') {
+      var actors = nodesForZone('search-actors');
+      var actorIndex = indexOfNode(actors, focused);
+      if (key === 38) { focusElement(nearestHorizontal(focused, activeCards()) || searchInput); }
+      else if (key === 37 && actorIndex === 0 && searchActorStart > 0) { loadSearchActors(Math.max(0, searchActorStart - 5), true); }
+      else if (key === 37) { focusElement(actorIndex ? actors[actorIndex - 1] : currentNav()); }
+      else if (key === 39 && actorIndex === actors.length - 1 && searchActorStart + actors.length < searchActorTotal) { loadSearchActors(searchActorStart + 5, false); }
+      else if (key === 39) { focusElement(actors[Math.min(actorIndex + 1, actors.length - 1)]); }
+    } else if (zone === 'search-actors-retry') {
+      if (key === 13) { loadSearchActors(searchActorStart, false); }
+      else if (key === 38) { focusElement(activeCards()[0] || searchInput); }
+      else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'people') {
       if (key === 37 && indexOfNode(nodesForZone('people'), focused) === 0) { focusElement(currentNav()); }
       else if (key === 37) { moveWithin('people', -1); }
@@ -3476,13 +3938,13 @@
       }
       else if (key === 37) { return false; }
       if (key === 38) { focusElement(document.getElementById('profile-button')); }
-      else if (key === 40) { focusElement(activeCards()[0] || currentNav()); }
+      else if (key === 40) { focusElement(activeCards()[0] || nodesForZone('search-actors')[0] || nodesForZone('search-actors-retry')[0] || currentNav()); }
     } else if (zone === 'collection-next') {
       if (key === 37) { focusElement(currentNav()); }
       else if (key === 38) { focusElement(nodesForZone('favorites-filter')[0] || document.getElementById('profile-button')); }
       else if (key === 40) { focusElement(activeCards()[0] || currentNav()); }
     } else if (zone === 'movie-retry') {
-      if (key === 38) { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
+      if (key === 38) { focusElement(page === 'klassiker' ? document.getElementById('classics-back') : nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
       else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'favorites-filter') {
       if (key === 37 && indexOfNode(nodesForZone('favorites-filter'), focused) === 0) { focusElement(currentNav()); }
@@ -3499,7 +3961,7 @@
       if (key === 37 && indexOfNode(nodesForZone('search-mode'), focused) === 0) { focusElement(searchInput); }
       else if (key === 37) { moveWithin('search-mode', -1); }
       else if (key === 39) { moveWithin('search-mode', 1); }
-      else if (key === 40) { focusElement(activeCards()[0] || searchInput); }
+      else if (key === 40) { focusElement(activeCards()[0] || nodesForZone('search-actors')[0] || nodesForZone('search-actors-retry')[0] || searchInput); }
       else if (key === 38) { focusElement(document.getElementById('profile-button')); }
     }
     return true;
@@ -3517,6 +3979,11 @@
 
   document.addEventListener('click', function (event) {
     var target = event.target;
+    interruptIntro();
+    if (modal === 'welcome') {
+      if (!document.getElementById('welcome-modal').contains(target)) { return; }
+      clearWelcomeTimer();
+    }
     while (target && target !== document && !target.getAttribute('data-action') && !target.getAttribute('data-page')) { target = target.parentNode; }
     if (target && target !== document) { focusElement(target); activate(target); }
   });
@@ -3530,6 +3997,8 @@
     var previousFocus;
     var started;
     var frame;
+    interruptIntro();
+    if (modal === 'welcome') { clearWelcomeTimer(); }
     if (modal === 'login') {
       if (key === 9) { moveWithin('login', event.shiftKey ? -1 : 1); event.preventDefault(); return; }
       if (key === 38 || key === 40) { moveWithin('login', key === 38 ? -1 : 1); event.preventDefault(); return; }
@@ -3565,9 +4034,23 @@
         return;
       }
       if (key >= 37 && key <= 40) {
-        if (key===38 && playerController && playerController.getState()==='paused' && document.getElementById('clip-entry').style.display!=='none') { focusElement(document.getElementById('clip-entry')); }
-        else if (key===40 && focused===document.getElementById('clip-entry')) { focusElement(document.getElementById('player-toggle')); }
-        else if (key === 37 || key === 39) { moveWithin('player', key === 37 ? -1 : 1); }
+        var clipEntry = document.getElementById('clip-entry');
+        var playerExit = document.getElementById('player-exit');
+        var timeline = document.getElementById('player-timeline');
+        var bottomControls = nodesForZone('player');
+        if (focused === timeline) {
+          if (key === 37 || key === 39) { seekBy(key === 39 ? 10 : -10); updatePlayerTimeline(); }
+          else if (key === 38) { focusElement(isDisplayed(clipEntry) ? clipEntry : playerExit); }
+          else if (key === 40) { focusElement(bottomControls[bottomControls.length - 1]); }
+        } else if (focused === playerExit || focused === clipEntry) {
+          if (key === 37 && focused === clipEntry) { focusElement(playerExit); }
+          else if (key === 39 && focused === playerExit && isDisplayed(clipEntry)) { focusElement(clipEntry); }
+          else if (key === 40) { focusElement(focused === playerExit ? document.getElementById('player-toggle') : timeline); }
+        } else if (key === 38) {
+          focusElement(isDisplayed(clipEntry) ? clipEntry : playerExit);
+        } else if (key === 39 && focused === bottomControls[bottomControls.length - 1]) {
+          focusElement(timeline);
+        } else if (key === 37 || key === 39) { moveWithin('player', key === 37 ? -1 : 1); }
         event.preventDefault(); return;
       }
     }
@@ -3597,16 +4080,20 @@
     } else if (key === 10009 || key === 27 || (key === 8 && (!event.target || event.target.tagName !== 'INPUT'))) {
       event.preventDefault();
       if (modal === 'reading') { activate(document.getElementById('reading-close')); }
+      else if (modal === 'person-reading') { activate(document.getElementById('person-reading-close')); }
       else if (modal === 'clip-list') { closeClipList(); }
       else if (modal === 'genre-modal') { closeGenreFilter(); }
       else if (modal === 'discover-options') { closeDiscoverOptions(); }
       else if (modal === 'collection-actor') { closeCollectionActor(); }
       else if (modal === 'connection') { closeConnection(); }
+      else if (modal === 'welcome') { closeWelcome(); }
       else if (modal === 'detail') { closeDetail(); }
       else if (page === 'suche' && seriesContext) { backSeries(); }
       else if (page === 'suche' && searchActorId) { backToPeople(); }
       else if (page === 'suche') { closeDiscoverSearch(); }
       else if (page === 'sammlungen' && collectionId) { backToCollections(); }
+      else if (page === 'klassiker') { closeClassics(); }
+      else if (page === 'start' && focused && focused.getAttribute('data-zone') === 'home-latest') { focusElement(document.getElementById('home-shortcut-latest')); }
       else if (page === 'filme' && focused && focused.getAttribute('data-zone') === 'cards') { focusElement(currentNav()); }
       else if (page !== 'start') { setPage('start'); }
       else { focusElement(currentNav()); }
@@ -3614,8 +4101,11 @@
   });
 
   document.addEventListener('keyup', function (event) { if ((event.keyCode || event.which) === 13) { clearPressed(); } });
+  document.addEventListener('visibilitychange', handleVisibility);
+  document.addEventListener('webkitvisibilitychange', handleVisibility);
   window.addEventListener('blur', clearPressed);
   window.addEventListener('unload', function () {
+    if (updater) { updater.close(); }
     if(clipJobTimer!==null){window.clearTimeout(clipJobTimer);clipJobTimer=null;}if(clipJobRequest){clipJobRequest.abort();clipJobRequest=null;}if(clipCreateRequest){clipCreateRequest.abort();clipCreateRequest=null;}if(clipRequest){clipRequest.abort();clipRequest=null;}
     cancelCollectionActorSearch();
     if (actorRankRequest) { actorRankRequest.abort(); actorRankRequest = null; }
@@ -3670,5 +4160,17 @@
   applyBranding();
   renderCards(document.getElementById('home-cards'), [0, 1, 2, 3, 4]);
   window.onresize = fitViewport;
-  window.onload = function () { fitViewport(); if (previewMode) { focusElement(currentNav()); restoreSavedSession(); } else { showLogin(); if (!restoreSavedSession()) { startLoginQuick(); } else { loginStatus('Anmeldung wird geprüft …'); } } };
+  window.onload = function () {
+    fitViewport();
+    updater = window.SmairysUpdater.create((window.SMAIRYS_DEVICE_DEFAULTS || {}).appUpdate, renderUpdate, function () {
+      return !document.hidden && !document.webkitHidden && modal !== 'player' && modal !== 'trailer';
+    });
+    if (updater) { window.setTimeout(function () { updater.check(); }, 0); }
+    if (previewMode) { focusElement(currentNav()); restoreSavedSession(); return; }
+    showLogin();
+    welcomePending = restoreSavedSession();
+    if (welcomePending) { loginStatus('Anmeldung wird geprüft …'); }
+    else { startLoginQuick(); }
+    playIntro();
+  };
 }());

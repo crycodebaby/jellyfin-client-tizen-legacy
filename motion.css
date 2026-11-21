@@ -13,6 +13,20 @@
 .motion-full .orbit.is-visible { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-reduced .page-enter, .motion-reduced .modal-panel.is-opening { -webkit-animation: smairys-fade 100ms ease-out both; animation: smairys-fade 100ms ease-out both; }
 .motion-reduced .movie-enter-down, .motion-reduced .movie-enter-up { -webkit-animation: smairys-fade 100ms ease-out both; animation: smairys-fade 100ms ease-out both; }
+.motion-full .startup-intro { -webkit-animation: smairys-intro-screen 680ms ease-out both; animation: smairys-intro-screen 680ms ease-out both; }
+.motion-full .startup-intro img, .motion-full .startup-intro p { -webkit-animation: smairys-intro-mark 470ms cubic-bezier(.23,1,.32,1) both; animation: smairys-intro-mark 470ms cubic-bezier(.23,1,.32,1) both; }
+.motion-reduced .startup-intro { -webkit-animation: smairys-intro-screen 400ms ease-out both; animation: smairys-intro-screen 400ms ease-out both; }
+.motion-full .welcome-panel, .motion-reduced .welcome-panel { -webkit-animation: smairys-fade 180ms ease-out both; animation: smairys-fade 180ms ease-out both; }
+@-webkit-keyframes smairys-intro-mark { from { opacity: 0; -webkit-transform: translateY(12px) scale(.96); } to { opacity: 1; -webkit-transform: translateY(0) scale(1); } }
+@keyframes smairys-intro-mark { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@-webkit-keyframes smairys-intro-screen { 0%, 73% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes smairys-intro-screen { 0%, 73% { opacity: 1; } 100% { opacity: 0; } }
+.motion-full .app-update svg { -webkit-animation: smairys-update-mark 200ms ease-out both; animation: smairys-update-mark 200ms ease-out both; }
+.motion-full .update-confirmed, .motion-reduced .update-confirmed { -webkit-animation: smairys-fade 160ms ease-out both; animation: smairys-fade 160ms ease-out both; }
+@-webkit-keyframes smairys-update-mark { from { -webkit-transform: translateY(-3px); opacity: .65; } to { -webkit-transform: translateY(0); opacity: 1; } }
+@keyframes smairys-update-mark { from { transform: translateY(-3px); opacity: .65; } to { transform: translateY(0); opacity: 1; } }
+.motion-full .back-icon { -webkit-transition: background-color 140ms ease-out; transition: background-color 140ms ease-out; }
+.motion-full .back-icon.is-pressed { -webkit-transform: scale(.97); transform: scale(.97); }
 .motion-off *, .motion-off *:before, .motion-off *:after { -webkit-animation: none !important; animation: none !important; -webkit-transition: none !important; transition: none !important; }
 @-webkit-keyframes smairys-page { from { opacity: .88; -webkit-transform: translateY(6px); } to { opacity: 1; -webkit-transform: translateY(0); } }
 @keyframes smairys-page { from { opacity: .88; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }

@@ -8,23 +8,32 @@ Stand: lokaler Quellstand nach 0.1.43. Dies ist eine Beschreibung des Ist-Verhal
 
 ```mermaid
 flowchart LR
-  N[Sidebar: aktiver Bereich] -->|rechts auf Start| H[Erste verfügbare Heimreihe]
+  N[Sidebar: aktiver Bereich] -->|rechts auf Start| H[Weiterschauen oder erste Kachel]
   N -->|oben auf Start| P[Profil]
   P -->|links ohne Kopfzeilenfilter| N
   P -->|unten auf Start| H
+  P -->|rechts bei Update| U[Download]
+  U -->|links| P
   H -->|links am ersten sichtbaren Film ohne Vorgängerseite| N
   H -->|oben in erster Reihe ohne Tipp| P
   H -->|oben mit sichtbarem Tipp| T[Banneraktion]
   T -->|unten| H
-  H -->|unten / oben| R[Benachbarte nicht leere Heimreihe]
-  R -->|links am ersten Film ohne Vorgängerseite| N
+  H -->|unten von Weiterschauen| K[Zuletzt hinzugefügt oder Old but Gold]
+  K -->|OK| R[Neue Filme oder Klassiker]
+  R -->|Zurück| K
 ```
 
-B: Start + oben → Profil, Start + rechts → erste Filmreihe. Auf und Ab wechseln zwischen den Reihen im begrenzten Inhaltsbereich unter der Kopfzeile. Die Rückkehr zur ersten Reihe zeigt die Begrüßung wieder. Ist eine Banneraktion sichtbar, erreicht man sie aus der ersten Filmreihe mit oben. Q: Spalte beim Reihenwechsel möglichst erhalten. Nicht vorhandene Reihen werden übersprungen. Am linken Rand einer bereits weitergeblätterten Heimreihe lädt links zunächst die Vorgängerseite. Dieser Unterschied zur allgemeinen Filmliste bleibt zu bewerten.
+T: Rechts von Start fokussiert „Weiterschauen“ oder bei leerer Reihe „Zuletzt hinzugefügt“. Runter von „Weiterschauen“ erreicht die waagerecht nächste Kachel. OK auf „Zuletzt hinzugefügt“ öffnet die vorhandene Filmreihe. „Old but Gold“ öffnet eine eigene Ansicht mit Filmen bis einschließlich 2007. Zurück führt zur jeweiligen Kachel. Die Rückkehr zur ersten Reihe zeigt die Begrüßung. Oben erreicht die Banneraktion, sofern vorhanden, sonst das Profil. Am linken Rand einer weitergeblätterten Heimreihe lädt links die Vorgängerseite.
 
 Sidebar hoch/runter wechselt den Fokus, OK aktiviert den Bereich. Rechts betritt den aktuell geöffneten Inhalt, aktiviert nicht automatisch die nur fokussierte andere Sidebar-Zeile. Q: `move`, `activate`, `firstHomeCard`.
 
 Vom Sammlungsvorschlag führt Rechts zum Ausblenden-Symbol und Links zurück zum Vorschlag. OK auf dem Symbol entfernt den lokalen Vorschlag und gibt den Fokus an die erste verfügbare Filmkarte zurück. T: `home-integration.test.cjs`.
+
+T: Download erscheint nur bei einer verfügbaren oder laufenden Aktualisierung. OK beauftragt den PC. Wenn das Symbol ausgeblendet wird, fällt dessen Fokus auf das Profil zurück. [TV-Updates](TV_UPDATES.md).
+
+## Gemeinsame Suche unter Filme ab 0.1.50
+
+„Alle“ durchsucht Filmtitel und Schauspieler mit derselben Eingabe. Runter aus dem Suchfeld erreicht die erste Filmkarte oder bei fehlenden Filmtreffern eine Person. Runter von einer Filmkarte erreicht die horizontal nächste Person, Hoch von dort führt zu den Filmen oder zum Suchfeld. Rechts am letzten Personentreffer lädt die nächste Fünfergruppe, Links am ersten Treffer einer späteren Gruppe die vorherige. Links am absoluten Anfang führt zur Sidebar. OK öffnet die Personenseite. Zurück stellt Suchbegriff, Personengruppe und ausgewählte Karte wieder her. Die beiden Abfragen haben getrennte Fehleranzeigen, der Schauspielerabruf besitzt eine Wiederholaktion. Verspätete Antworten einer älteren Eingabe werden verworfen. T: discovery-integration.test.cjs.
 
 ## 2. Filme und Sammlungsinhalt
 
@@ -128,9 +137,9 @@ flowchart TD
   PERSON -->|Zurück über actorOrigin| DETAIL[Ursprüngliches Filmdetail]
 ```
 
-B/T: Detail öffnet mit Abspielen. Unten führt zur ersten oder gemerkten Karte. Während eine sichtbare Besetzungsleiste noch leer ist, bleibt der Fokus bei unten auf der Detailaktion. OK öffnet die Personenseite. Zurück stellt die Person und ihre Fünfergruppe wieder her, auch aus dem vorgeschlagenen nächsten Sammlungsfilm. Wurde der Fokus während des Abrufs aktiv verschoben, bleibt er auf der aktuellen Aktion. Oben führt zur Hauptaktion. Links und rechts wechseln an der Gruppengrenze direkt zur benachbarten Person. An den absoluten Listenenden bleibt der Fokus stehen. Pfeile und Restzahl sind keine Fokusziele. Abgeschnittene Namen werden im Fokus unter der Leiste ausgeschrieben. T: `integration.test.cjs`.
+B/T: Detail öffnet mit Abspielen. Unten führt zur ersten oder gemerkten Karte. Während eine sichtbare Besetzungsleiste noch leer ist, bleibt der Fokus bei unten auf der Detailaktion. OK öffnet die Personenseite. Zurück stellt die Person und ihre Fünfergruppe wieder her, auch aus dem vorgeschlagenen nächsten Sammlungsfilm. Wurde der Fokus während des Abrufs aktiv verschoben, bleibt er auf der aktuellen Aktion. Oben aus der Besetzung führt zur Hauptaktion. Oben von einer Filmaktion erreicht den runden Zurück-Pfeil oberhalb des Posters; runter vom Pfeil führt zur Hauptaktion. Links und rechts wechseln an der Gruppengrenze direkt zur benachbarten Person. An den absoluten Listenenden bleibt der Fokus stehen. Pfeile sind reine Hinweise. Die Restzahl steht kompakt unter dem rechten Pfeil und verschwindet mit ihm am Listenende. Porträts messen im Arbeitsstand nach 0.1.48 194 × 194 Pixel. Filmrollen stehen unter den Namen. Abgeschnittene Namen und Rollen werden im Fokus unter der Leiste ausgeschrieben. Die ausgeschriebene Zeile wird gegen den unteren Dialogrand geprüft. T: `integration.test.cjs`.
 
-Q: Detail + Zurück → Ursprungskarte. Lesedialog ist eigener Zustand; hoch/runter scrollt Text, Zurück schließt ihn. Personenseite nutzt intern Suche als Bereich; die Beschriftung „Zurück zur Suche“ ist deshalb nach Einstieg aus einem Film möglicherweise irreführend. Rückkehrfunktion separat von der Beschriftung prüfen.
+Q: Detail + Zurück → Ursprungskarte. Lesedialog ist eigener Zustand; hoch/runter scrollt Text, Zurück schließt ihn. Auf der Personenseite richtet sich „Zurück“ nach dem Einstieg aus Film, Suche oder Start. Aus der Suche führt es zur ausgewählten Person und erhält den Suchbegriff. Vom Zurück-Button erreicht Runter die Biografie, falls sie gekürzt wurde, oder direkt die Filme. In der vollständigen Biografie scrollen Hoch und Runter. Zurück stellt den Fokus auf „Biografie lesen“ wieder her.
 
 ## 7. Player und Anmeldung: gesonderte Prüfgrenze
 
@@ -138,7 +147,7 @@ Die folgenden Regeln wurden in dieser Runde nicht am echten Player oder an der T
 
 - Anmeldung: hoch/runter durch sichtbare Login-Elemente. Enter auf Benutzername → Passwort; Enter auf Passwort → Anmeldung; im Serverfeld → Server speichern. QR- und Passwortpfad müssen unabhängig verfügbar bleiben. Wiederherstellung einer gespeicherten Sitzung nicht durch einen falschen Ladezustand blockieren.
 - Player mit ausgeblendetem HUD: links/rechts zeigt Steuerung und springt unmittelbar ±10 Sekunden. Sichtbares HUD: links/rechts wechselt die Playeraktionen, OK aktiviert sie.
-- Pause + oben → Clip-Symbol, wenn für die Wiedergabe verfügbar; Clip-Symbol + unten → Play/Pause. Ohne verfügbares Clip-Feature keine unsichtbaren Fokusziele.
+- Pause + oben → Clip-Symbol rechts oben, wenn verfügbar. Links vom Clip-Symbol erreicht den Zurück-Pfeil links oben. Runter vom Zurück-Pfeil erreicht Play/Pause, runter vom Clip-Symbol die Zeitleiste. Rechts nach der letzten sichtbaren Playeraktion erreicht die Zeitleiste; links/rechts springt dort zehn Sekunden und OK pausiert. Runter von der Zeitleiste führt zur letzten sichtbaren Playeraktion. Ohne verfügbares Clip-Feature keine unsichtbaren Fokusziele.
 - Native Spultasten starten beschleunigte Sprünge; OK oder Zurück beendet zuerst das Spulen. Reguläres Zurück beendet sonst den Player.
 - Clip-Zeitlinie: links/rechts verschiebt die Auswahl, wiederholte Eingaben vergrößern den Schritt. Hoch/runter wechselt Markieren/Speichern entsprechend Bereitschaft; Zurück verlässt zuerst die Clipauswahl.
 
