@@ -42,6 +42,8 @@ Für die Wiederanmeldung nutzt die App bevorzugt den gespeicherten Sitzungstoken
 
 Die Vorschau lässt sich mit den Pfeiltasten, Enter und Escape bedienen. Über **Profil** oder **Server verbinden** öffnest du die Verbindungseinstellungen. Die Beispielkarten lassen sich öffnen und für die laufende Sitzung merken.
 
+Der Vorschau-Server liefert Dateien mit `Cache-Control: no-store`. Ein bereits offener Tab muss nach Quellcodeänderungen trotzdem neu geladen werden; bei einem alten Vorschau-Stand einmal Strg+F5 verwenden. Der Server muss dabei laufen.
+
 In den Verbindungseinstellungen kannst du die Bewegung auf **Voll**, **Reduziert** oder **Aus** stellen. Bei langsamer Verbindungsprüfung erscheint eine dezente Ladeanzeige; die Navigation bleibt bedienbar. Details zu Verhalten und freiwilliger Diagnose stehen in [docs/MOTION.md](docs/MOTION.md).
 
 ## Prüfungen, Build und TV-Test

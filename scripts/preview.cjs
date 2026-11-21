@@ -9,6 +9,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascr
 function createPreviewServer(options = {}) {
   const allowed = new Set(runtimeFiles());
   return http.createServer((request, response) => {
+    // Development files change between builds; never reuse an older preview asset.
+    response.setHeader('Cache-Control', 'no-store');
     let pathname;
     try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); }
     catch { response.writeHead(400); return response.end(); }
