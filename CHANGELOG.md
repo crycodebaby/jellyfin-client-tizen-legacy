@@ -2,6 +2,11 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.59 · Tizen 9
+
+- Die Quellenabfrage wird nach einem kurzen Netzfehler einmal wiederholt. Zeitüberschreitung, unterbrochene Verbindung, Zugriffsfehler und ungeeignete Videoquelle werden unterschieden.
+- Der gespeicherte Fortsetzpunkt bleibt auch nach einem fehlgeschlagenen Abruf der Videoquelle erhalten.
+
 ## 0.1.58 · Tizen 9
 
 - Player-Teststand mit 12 Sekunden Nachpuffer, kurzen Ladephasen und einem erneuten Start nach einem Hänger. Auf Wunsch wechselt ein fehlgeschlagener Direktstart zu HLS.

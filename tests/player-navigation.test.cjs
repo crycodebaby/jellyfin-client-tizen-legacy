@@ -13,6 +13,7 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
   const calls = [];
+  let sourceFailures = 0;
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.addInitScript(() => {
@@ -41,6 +42,7 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     await page.route('**/Sessions/Logout', async (route) => { calls.push({ path: 'logout', auth: route.request().headers().authorization }); await route.fulfill({ status: 204, body: '' }); });
     await page.route('**/Users/mock-user/Items/movie-5', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } }) }));
     await page.route('**/Items/*/PlaybackInfo', async (route) => {
+      if (sourceFailures > 0) { sourceFailures--; await route.abort('connectionreset'); return; }
       const hls = route.request().postDataJSON().EnableDirectPlay === false;
       const source = hls ? { Id:'source', SupportsTranscoding:true, TranscodingUrl:'/Videos/movie-5/master.m3u8' } : { Id:'source', SupportsDirectPlay:true };
       await route.fulfill({ json: { PlaySessionId: 'session', MediaSources: [source] } });
@@ -169,6 +171,17 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     const fallback = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo') && request.postDataJSON().EnableDirectPlay === false);
     await page.keyboard.press('Enter');
     assert.equal((await fallback).postDataJSON().EnableDirectStream, false);
+    await page.waitForFunction(() => window.avplayTest.seeks === 9);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.keyboard.press('Escape');
+    sourceFailures = 2;
+    await page.locator('#play-button').click();
+    await page.getByText('Verbindung zu Jellyfin unterbrochen.', {exact:true}).waitFor();
+    assert.equal(sourceFailures, 0);
+    await page.getByRole('button', {name:'Erneut versuchen'}).click();
+    await page.waitForFunction(() => window.avplayTest.seeks === 10);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    assert.equal(await page.evaluate(() => window.avplayTest.position), 30000, 'Fehlgeschlagene Quellenabfrage erhält den Fortsetzpunkt');
   } finally {
     await page.close();
     await browser.close();

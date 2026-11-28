@@ -3476,13 +3476,23 @@
   }
 
   function offerPlayerRetry(text, allowAlternate) {
-    var resume = playerResumePending ? playerResumeTarget : playerPosition;
+    var resume = playerResumePending ? playerResumeTarget : (playerStarted ? playerPosition : null);
     clearPlayerLoadDeadline();
     playerNextSeek = null; playerSeekTarget = null;
     playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: !!(allowAlternate && playerInfo && playerInfo.playMethod === 'DirectPlay') };
     document.getElementById('player-status').textContent = text;
     document.getElementById('player-toggle').textContent = playerRetry.forceHls ? 'Alternativ starten' : 'Erneut versuchen';
     playerControls(); focusElement(document.getElementById('player-toggle'));
+  }
+
+  function playbackSourceMessage(error) {
+    if (error && error.type === 'timeout') { return 'Jellyfin antwortet zu langsam.'; }
+    if (error && (error.type === 'network' || error.type === 'open')) { return 'Verbindung zu Jellyfin unterbrochen.'; }
+    if (error && error.status === 403) { return 'Jellyfin hat den Zugriff auf den Film verweigert.'; }
+    if (error && error.status === 404) { return 'Der Film ist in Jellyfin nicht verfügbar.'; }
+    if (error && error.type === 'http' && error.status >= 500) { return 'Jellyfin meldet einen Serverfehler (' + error.status + ').'; }
+    if (error && error.type === 'parse') { return 'Videoantwort von Jellyfin konnte nicht gelesen werden.'; }
+    return 'Jellyfin bietet keine passende Videoquelle an.';
   }
 
   function startPlayerDeadline(version, state) {
@@ -3544,7 +3554,7 @@
     modal = 'player';
     playerIsTrailer = asTrailer === true;
     playerIsClip = false;
-    if (recovery) { playerResumeTarget = recovery.position; playerResumePending = recovery.position > 0; }
+    if (recovery && recovery.position !== null) { playerResumeTarget = recovery.position; playerResumePending = recovery.position > 0; }
     document.getElementById('player-title').textContent = playerIsTrailer ? 'Trailer · ' + title : title;
     document.getElementById('player-status').textContent = 'Filmdaten werden geladen …';
     document.getElementById('player-toggle').textContent = 'Pause';
@@ -3554,16 +3564,18 @@
     function startWithDetail(detailError, detail) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
+      if (detailError && detailError.type === 'unauthorized') { sessionExpired(); return; }
       if (detailError || !detail) { offerPlayerRetry('Filmdaten konnten nicht geladen werden.', false); return; }
+      playerResumeTarget = playerIsTrailer ? 0 : (recovery && recovery.position !== null ? recovery.position : detail.resumeSeconds);
+      playerResumePending = playerResumeTarget > 0;
       document.getElementById('player-status').textContent = 'Videoquelle wird geladen …';
       playerRequest = jellyfin.playbackInfo(targetId, function (error, info) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
-      if (error || !info) { offerPlayerRetry('Videoquelle konnte nicht geladen werden.', false); return; }
+      if (error && error.type === 'unauthorized') { sessionExpired(); return; }
+      if (error || !info) { offerPlayerRetry(playbackSourceMessage(error), false); return; }
       playerInfo = info;
       playerReportsSuppressed = playerIsTrailer;
-      playerResumeTarget = !playerIsTrailer ? (recovery ? recovery.position : detail.resumeSeconds) : 0;
-      playerResumePending = playerResumeTarget > 0;
       try {
         playerAdapter = window.SMAIRYS_AVPLAY.create(api, { resumeBufferSeconds: 12 });
         playerAdapter.setSubtitleListener(function (duration, text) {
@@ -3626,7 +3638,7 @@
         playerController.load(info.url);
         if (version === playerRevision && playerController) { playerTimer = window.setInterval(function () { if (playerController && playerController.getState() === 'playing' && !seekRate) { preferGermanAudio(); reportPlayer('progress'); } }, 10000); }
       } catch (ignore) { offerPlayerRetry('Wiedergabe nicht verfügbar.', true); }
-      }, null, recovery);
+      }, null, { forceHls: !!(recovery && recovery.forceHls), retryTransient: true });
     }
     if (playerIsTrailer) { startWithDetail(null, { resumeSeconds: 0 }); }
     else if (cached && cached.id === targetId) { startWithDetail(null, cached); }
