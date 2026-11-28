@@ -74,7 +74,7 @@
           if (error && (error.type === 'network' || error.type === 'timeout' || (error.type === 'http' && (error.status === 502 || error.status === 503 || error.status === 504))) && pollFailures < 3) {
             pollFailures += 1; timer = root.setTimeout(next, 700 * Math.pow(2, pollFailures - 1)); return;
           }
-          if (typeof options.onError === 'function') { options.onError(); } close(); return;
+          if (typeof options.onError === 'function') { options.onError(error || {type:'invalid'}); } close(); return;
         }
         pollFailures = 0;
         if (data.paired === true) {

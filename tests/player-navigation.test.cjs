@@ -40,7 +40,11 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     });
     await page.route('**/Sessions/Logout', async (route) => { calls.push({ path: 'logout', auth: route.request().headers().authorization }); await route.fulfill({ status: 204, body: '' }); });
     await page.route('**/Users/mock-user/Items/movie-5', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } }) }));
-    await page.route('**/Items/*/PlaybackInfo', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true }] }) }));
+    await page.route('**/Items/*/PlaybackInfo', async (route) => {
+      const hls = route.request().postDataJSON().EnableDirectPlay === false;
+      const source = hls ? { Id:'source', SupportsTranscoding:true, TranscodingUrl:'/Videos/movie-5/master.m3u8' } : { Id:'source', SupportsDirectPlay:true };
+      await route.fulfill({ json: { PlaySessionId: 'session', MediaSources: [source] } });
+    });
     await page.route('**/Sessions/Playing**', async (route) => { calls.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() }); await route.fulfill({ status: 204, body: '' }); });
     await page.route('**/Items/*/Images/**', async (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="720"><rect width="480" height="720" fill="#53433a"/></svg>' }));
     await page.goto(base + '/?preview=1', { waitUntil: 'load' });
@@ -141,6 +145,30 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#player-view').isVisible(), false);
     assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+    await page.locator('#play-button').click();
+    await page.waitForFunction(() => window.avplayTest.seeks === 6);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.locator('#player-forward').click({clickCount:3});
+    await page.waitForFunction(() => window.avplayTest.seeks === 7);
+    assert.equal(await page.locator('#player-elapsed').textContent(), '00:01:00');
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.waitForFunction(() => window.avplayTest.seeks === 8);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    assert.equal(await page.evaluate(() => window.avplayTest.position), 60000);
+    assert.equal(await page.evaluate(() => window.avplayTest.seeks), 8, 'Drei Eingaben ergeben maximal zwei native Sprünge');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const timer = window.setTimeout;
+      window.setTimeout = (callback, delay) => timer(callback, delay === 18000 ? 120 : delay);
+      const normalPrepare = window.avplayTest.prepareAsync;
+      window.avplayTest.prepareAsync = function () { this.prepareAsync = normalPrepare; };
+    });
+    await page.locator('#play-button').click();
+    await page.getByRole('button', {name:'Alternativ starten'}).waitFor();
+    assert.equal(await page.locator('#player-status').textContent(), 'Video startet nicht.');
+    const fallback = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo') && request.postDataJSON().EnableDirectPlay === false);
+    await page.keyboard.press('Enter');
+    assert.equal((await fallback).postDataJSON().EnableDirectStream, false);
   } finally {
     await page.close();
     await browser.close();

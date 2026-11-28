@@ -339,6 +339,22 @@ test('Wiedergabeinfo bietet kontrollierte Direkt- und Transcoding-Quellen', () =
   assert.equal(result.error.type, 'playback-unavailable');
 });
 
+test('Ein alternativer Start fordert HLS an und überspringt Direktquellen', () => {
+  const {api, requests} = setup();
+  const client = api.create('http://example.invalid');
+  authenticate(client, requests);
+  let result;
+  client.playbackInfo('film', (error, info) => { result = {error, info}; }, null, {forceHls:true});
+  const body = JSON.parse(requests[1].options.body);
+  assert.equal(body.EnableDirectPlay, false);
+  assert.equal(body.EnableDirectStream, false);
+  requests[1].callback(null, {PlaySessionId:'session', MediaSources:[
+    {Id:'source', SupportsDirectPlay:true, SupportsTranscoding:true, TranscodingUrl:'/Videos/film/master.m3u8'}
+  ]});
+  assert.equal(result.error, null);
+  assert.equal(result.info.playMethod, 'Transcode');
+});
+
 test('Transcoding bevorzugt deutsche Tonspur mit zugehöriger Quelle und sicherem Rückfall', () => {
   const { api, requests } = setup();
   const client = api.create('http://example.invalid');

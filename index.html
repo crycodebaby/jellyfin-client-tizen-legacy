@@ -40,6 +40,7 @@
             <h1 id="login-heading">Willkommen.</h1>
             <p class="login-subtitle">Melde dich bei deiner Mediathek an.</p>
             <div class="login-fields">
+              <div id="login-profiles" class="login-profiles" role="group" aria-label="Gespeicherte Profile"></div>
               <label for="login-user">Benutzername</label>
               <input id="login-user" type="text" data-zone="login" autocomplete="username" spellcheck="false">
               <label for="login-password">Passwort</label>
@@ -50,7 +51,7 @@
           </div>
           <div class="login-connect">
             <div class="login-qr-frame"><img id="login-qr" alt="QR-Code zur Anmeldung" style="display:none"><span id="login-qr-status" role="status">Wird vorbereitet …</span></div>
-            <h2>QR Code scannen um direkt anzumelden</h2>
+            <h2 id="login-qr-hint">QR-Code zur Anmeldung scannen</h2>
             <p id="login-code" class="login-code" aria-live="polite"></p>
             <button id="login-qr-retry" class="action-button action-secondary login-retry" type="button" data-zone="login" data-action="login-qr-retry" style="display:none">Erneut versuchen</button>
           </div>
@@ -222,14 +223,14 @@
             </div>
           </div>
         </div>
-        <div id="phone-view" style="display:none"><p id="phone-status" class="modal-intro" role="status">Wird verbunden …</p><img id="phone-qr" class="phone-qr" alt="QR-Code für Smairys Connect" style="display:none"><div class="modal-actions"><button id="phone-done" class="action-button action-primary" type="button" data-zone="connection" data-action="phone-done">Fertig</button><button id="phone-stop" class="action-button action-secondary" type="button" data-zone="connection" data-action="phone-stop">Trennen</button></div></div>
+        <div id="phone-view" style="display:none"><p id="phone-status" class="modal-intro" role="status">Wird verbunden …</p><img id="phone-qr" class="phone-qr" alt="QR-Code für Smairys Connect" style="display:none"><div class="modal-actions"><button id="phone-retry" class="action-button action-primary" type="button" data-zone="connection" data-action="phone-retry" style="display:none">Erneut versuchen</button><button id="phone-done" class="action-button action-secondary" type="button" data-zone="connection" data-action="phone-done">Fertig</button><button id="phone-stop" class="action-button action-secondary" type="button" data-zone="connection" data-action="phone-stop" style="display:none">Trennen</button></div></div>
         <div id="quick-view" style="display:none"><p class="modal-intro">In Jellyfin am Handy unter Quick Connect eingeben:</p><p id="quick-code" class="quick-code" aria-live="polite"></p><p id="quick-status" class="connection-status" role="status"></p><div class="modal-actions"><button id="quick-retry" class="action-button action-primary" type="button" data-zone="connection" data-action="quick-retry" style="display:none">Erneut versuchen</button><button id="quick-cancel" class="action-button action-secondary" type="button" data-zone="connection" data-action="quick-cancel">Zurück</button></div></div>
         <div id="settings-view" style="display:none">
         <label for="server-url">Serveradresse</label>
         <input id="server-url" type="text" data-zone="connection" placeholder="http://dein-server:8096" spellcheck="false">
         <div id="connection-actions" class="modal-actions"><button id="check-server" class="action-button action-primary" type="button" data-zone="connection" data-action="check">Verbindung prüfen</button><button id="settings-back" class="action-button action-secondary" type="button" data-zone="connection" data-action="settings-back">Zurück</button></div>
         <div id="motion-setting" class="motion-setting"><span class="motion-label">Bewegung</span><div class="motion-options" role="group" aria-label="Bewegung einstellen"><button class="motion-choice" type="button" data-zone="connection" data-action="motion" data-mode="full" aria-pressed="false">Voll</button><button class="motion-choice" type="button" data-zone="connection" data-action="motion" data-mode="reduced" aria-pressed="true">Reduziert</button><button class="motion-choice" type="button" data-zone="connection" data-action="motion" data-mode="off" aria-pressed="false">Aus</button></div></div>
-        <div class="profile-forget"><button id="forget-profile" class="action-button action-secondary" type="button" data-zone="connection" data-action="forget-profile">Gespeicherte Anmeldung löschen</button></div>
+        <div class="profile-forget"><button id="forget-profile" class="action-button action-secondary" type="button" data-zone="connection" data-action="forget-profile" aria-expanded="false" aria-controls="profile-removal">Profile einzeln abmelden</button><div id="profile-removal" role="group" aria-label="Profil zum Abmelden auswählen" style="display:none"></div></div>
         </div>
         <div class="connection-feedback"><span id="connection-orbit" class="orbit" aria-hidden="true"><i></i><i></i><i></i></span><p id="connection-status" class="connection-status" role="status" aria-live="polite">Noch nicht verbunden</p></div>
         <div id="auth-form" style="display:none">

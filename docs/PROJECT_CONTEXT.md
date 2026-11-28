@@ -10,6 +10,8 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 
 ## Aktueller Freigabestand
 
+Der Zweig `tizen-9` enthält den eigenständigen Player-Teststand für Samsung Neo QLED mit Tizen 9.0. Er verwendet denselben Paketnamen für datenerhaltende Updates am Zielgerät. Die älteren TV-Testpakete werden im bisherigen Zweig gepflegt. [Player-Testplan](TIZEN_9_PLAYER.md)
+
 - Öffentlicher Quellstand: 0.1.55. Der erste Tizen-2.4-TV meldet 0.1.55 nach direkter Apps2Samsung-Installation. Beide XML-Signaturen und 31 Laufzeitdateien des Pakets wurden geprüft. Die neue zentrale Update-Anzeige ist lokal getestet; sie erscheint bei einem späteren Update von dieser Version aus.
 - Der echte Ein-Klick-Pfad 0.1.53 → 0.1.54 ist auf dem ersten TV durch den abgeschlossenen Dienstauftrag, die Versionsmeldung der neu gestarteten App und den Nutzer bestätigt. Der zweite TV bleibt auf dem Kopplungsstand 0.1.53; weitere Updates sind auf Nutzerwunsch vertagt. Die aktuelle Freigabe 0.1.55 gilt ausschließlich für den ersten TV.
 - Der Windows-Dienst ist für die Benutzeranmeldung eingerichtet. Eine eng auf beide TVs begrenzte Firewall-Regel wurde eingerichtet. Ein Start vor Windows-Anmeldung und die Funktion nach einem PC-Neustart sind nicht abgenommen.

@@ -73,6 +73,7 @@
   var detailRevision = 0;
   var detailClock = null;
   var detailClockItem = null;
+  var detailPlaybackItem = null;
   var detailFavorite = false;
   var favoriteListDirty = false;
   var castItems = [];
@@ -130,6 +131,8 @@
   var playerResumeTarget = 0;
   var playerResumeSeekStarted = false;
   var playerReportsSuppressed = false;
+  var playerLoadDeadline = null, playerRetry = null;
+  var playerSeekTarget = null, playerNextSeek = null;
   var playerTrackMenu = '';
   var playerTrackChoices = [];
   var seekDirection = 1, seekRate = 0, seekRunTimer = null, seekWaitingSince = 0;
@@ -155,7 +158,7 @@
   var restoreRequest = null;
   var restoreRevision = 0;
   var restoreTimer = null, restoreRetries = 0;
-  var loginVisible = false, loginRevision = 0, loginRequest = null, loginQrRequest = null, loginTimer = null, loginClient = null;
+  var loginVisible = false, loginRevision = 0, loginRequest = null, loginQrRequest = null, loginTimer = null, loginClient = null, retryLoginQr = null;
   var viewportStableWidth = 0, viewportStableHeight = 0;
   var loginPairToken = '', loginPairBase = '';
   var loginBusy = false;
@@ -207,7 +210,8 @@
   function renderProfiles(actions, profiles) {
     actions = actions || document.getElementById('profile-rows');
     profiles = profiles || profilesForServer();
-    var zone = actions.id === 'welcome-profiles' ? 'welcome' : 'connection';
+    var removing = actions.id === 'profile-removal';
+    var zone = actions.id === 'welcome-profiles' ? 'welcome' : (actions.id === 'login-profiles' ? 'login' : 'connection');
     var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
     var i, entry, button, avatar, label;
     actions.textContent = '';
@@ -217,14 +221,14 @@
       button.type = 'button';
       button.className = 'action-button action-secondary profile-row';
       button.setAttribute('data-zone', zone);
-      button.setAttribute('data-action', 'profile-switch');
-      button.setAttribute('data-profile-id', entry.session.userId);
+      button.setAttribute('data-action', removing ? 'profile-remove' : 'profile-switch');
+      button.setAttribute(removing ? 'data-remove-id' : 'data-profile-id', entry.session.userId);
       avatar = document.createElement('span');
       avatar.className = 'profile-avatar';
       avatar.textContent = entry.username.charAt(0).toUpperCase() || '?';
       label = document.createElement('span');
       label.className = 'profile-row-name';
-      label.textContent = entry.username;
+      label.textContent = removing ? entry.username + ' abmelden' : entry.username;
       button.appendChild(avatar);
       button.appendChild(label);
       if (active && active.userId === entry.session.userId) {
@@ -236,6 +240,15 @@
       }
       actions.appendChild(button);
     }
+  }
+
+  function showProfileRemoval(open) {
+    var rows = document.getElementById('profile-removal');
+    var button = document.getElementById('forget-profile');
+    renderProfiles(rows, open ? profilesForServer() : []);
+    rows.style.display = rows.firstChild ? 'block' : 'none';
+    button.setAttribute('aria-expanded', rows.firstChild ? 'true' : 'false');
+    if (open) { focusElement(rows.firstChild || button); }
   }
 
   function clearWelcomeTimer() {
@@ -374,11 +387,12 @@
   }
 
   function switchProfile(id) {
-    if (profileSwitchRequest) { return; }
+    if (profileSwitchRequest || (modal === 'login' && loginBusy)) { return; }
     var dialog = modal;
     var isWelcome = dialog === 'welcome';
     function profileStatus(kind, message) {
       if (isWelcome) { document.getElementById('welcome-status').textContent = message; }
+      else if (dialog === 'login') { loginStatus(message); }
       else { setConnectionStatus(kind, message); }
     }
     var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
@@ -386,6 +400,7 @@
     var server = serverInput.value.trim().replace(/\/+$/, '');
     var profile = storedProfiles().filter(function (p) { return p.server === server && p.session.userId === id; })[0];
     if (!profile) { return; }
+    if (dialog === 'login') { cancelRestore(); cancelLoginQuick(); resetLoginQr('Wird vorbereitet …'); }
     var candidate = window.SMAIRYS_JELLYFIN.create(server);
     var revision = ++profileSwitchRevision;
     profileStatus('', 'Profil wird geprüft …');
@@ -393,19 +408,21 @@
       if (revision !== profileSwitchRevision || modal !== dialog) { return; }
       profileSwitchRequest = null;
       if (error || !user) {
-        profileStatus('error', error && error.type === 'invalid-session' ? 'Profil erneut anmelden. Dein aktuelles Profil bleibt aktiv.' : 'Server nicht erreichbar. Erneut versuchen.');
+        profileStatus('error', error && error.type === 'invalid-session' ? profile.username + ' bitte erneut anmelden.' : 'Server nicht erreichbar. Erneut versuchen.');
+        if (dialog === 'login') { startLoginQuick(); }
         return;
       }
       // Persist before replacing the current session, so a storage failure is recoverable.
       try { window.localStorage.setItem('smairys.session', JSON.stringify(profile)); }
-      catch (storageError) { profileStatus('error', 'Profil konnte nicht gespeichert werden.'); return; }
+      catch (storageError) { profileStatus('error', 'Profil konnte nicht gespeichert werden.'); if (dialog === 'login') { startLoginQuick(); } return; }
       endSession(true);
       jellyfin = candidate;
       document.getElementById('auth-user').value = user.name || profile.username;
       rememberSession(server, user.name || profile.username);
+      rememberConnection(server, user.name || profile.username, '');
       setConnectionStatus('ok', 'Angemeldet.');
       updateSessionUI();
-      if (isWelcome) { closeWelcome(); } else { closeConnection(); }
+      if (isWelcome) { closeWelcome(); } else if (dialog === 'connection') { closeConnection(); }
       setPage('start');
       if (isWelcome) { showWelcome(false); }
     });
@@ -480,8 +497,20 @@
 
   function loginStatus(message) { document.getElementById('login-status').textContent = message || ''; }
 
+  function resetLoginQr(message) {
+    var qr = document.getElementById('login-qr');
+    qr.onerror = null;
+    qr.removeAttribute('src');
+    qr.style.display = 'none';
+    document.getElementById('login-qr-hint').textContent = 'QR-Code zur Anmeldung scannen';
+    document.getElementById('login-code').textContent = '';
+    document.getElementById('login-qr-retry').style.display = 'none';
+    document.getElementById('login-qr-status').textContent = message;
+  }
+
   function cancelLoginQuick() {
     loginRevision += 1;
+    retryLoginQr = null;
     loginBusy = false;
     document.getElementById('login-user').readOnly = false;
     document.getElementById('login-password').readOnly = false;
@@ -508,29 +537,41 @@
     document.getElementById('login-view').style.display = 'block';
     document.getElementById('login-user').value = rememberedConnection ? rememberedConnection.username : '';
     document.getElementById('login-password').value = rememberedConnection ? rememberedConnection.password : '';
-    focusElement(document.getElementById('login-submit'));
+    var profiles = document.getElementById('login-profiles');
+    renderProfiles(profiles);
+    focusElement(profiles.firstChild || document.getElementById('login-submit'));
   }
 
   function startLoginQuick() {
-    var base = serverInput.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, ''), match, revision, started;
+    var base = serverInput.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, ''), revision, started;
     var qr = document.getElementById('login-qr'), qrStatus = document.getElementById('login-qr-status');
+    var pollFailures = 0;
     if (loginBusy) { return; }
-    if (focused === document.getElementById('login-qr-retry')) { focusElement(document.getElementById('login-user')); }
-    cancelLoginQuick(); qr.removeAttribute('src'); qr.style.display = 'none';
-    document.getElementById('login-code').textContent = '';
-    document.getElementById('login-qr-retry').style.display = 'none';
+    if (focused === document.getElementById('login-qr-retry')) { focusElement(document.getElementById('login-submit')); }
+    cancelLoginQuick();
+    resetLoginQr('Wird vorbereitet …');
     if (!loginVisible) { return; }
     try { loginClient = window.SMAIRYS_JELLYFIN.create(base); }
     catch (error) { qrStatus.textContent = 'Server einrichten'; return; }
     revision = loginRevision; started = new Date().getTime(); qrStatus.textContent = 'Wird vorbereitet …';
-    function fail(message) { if (revision === loginRevision) { qrStatus.textContent = message; document.getElementById('login-qr-retry').style.display = 'inline-block'; } }
+    function fail(message) { if (loginVisible && revision === loginRevision) { qrStatus.textContent = message; document.getElementById('login-qr-retry').style.display = 'inline-block'; } }
     function poll() {
       if (!loginVisible || revision !== loginRevision) { return; }
       if (new Date().getTime() - started > 120000) { startLoginQuick(); return; }
       loginRequest = loginClient.pollQuickConnect(function (error, result) {
         if (!loginVisible || revision !== loginRevision) { return; }
         loginRequest = null;
-        if (error || !result) { cancelLoginQuick(); qr.removeAttribute('src'); qr.style.display = 'none'; document.getElementById('login-code').textContent = ''; qrStatus.textContent = 'Verbindung nicht verfügbar'; document.getElementById('login-qr-retry').style.display = 'inline-block'; return; }
+        if (error || !result) {
+          if (error && (error.type === 'network' || error.type === 'timeout' || error.status >= 500) && ++pollFailures <= 2) {
+            loginTimer = window.setTimeout(poll, 2000);
+            return;
+          }
+          cancelLoginQuick();
+          resetLoginQr('Verbindung nicht verfügbar');
+          document.getElementById('login-qr-retry').style.display = 'inline-block';
+          return;
+        }
+        pollFailures = 0;
         if (!result.authenticated) { loginTimer = window.setTimeout(poll, 1500); return; }
         loginStatus('Anmeldung läuft …');
         loginRequest = loginClient.finishQuickConnect(function (finishError, user) {
@@ -551,20 +592,44 @@
       if (!loginVisible || revision !== loginRevision) { return; }
       loginRequest = null;
       if (error || !result) { fail('Quick Connect nicht verfügbar'); return; }
-      document.getElementById('login-code').textContent = result.code;
-      match = /^https?:\/\/([^\/:?#]+|\[[^\]]+\])(?::\d+)?(?:\/|$)/i.exec(base);
-      if (!match || !companionAddress(base)) { fail('QR-Code nicht verfügbar'); }
-      else {
-        loginQrRequest = window.SMAIRYS_HTTP.request({ method: 'POST', url: companionAddress(base) + '/api/tv/quick-connect-qr', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server: base, code: result.code }) }, function (qrError, data) {
+      var backupCode = 'Jellyfin Quick Connect: ' + result.code, relay = companionAddress(base);
+      var retryButton = document.getElementById('login-qr-retry');
+      var qrHint = document.getElementById('login-qr-hint');
+      document.getElementById('login-code').textContent = backupCode;
+      function qrUnavailable() {
+        qrHint.textContent = 'Code in Jellyfin unter Quick Connect eingeben';
+        fail('QR-Code nicht verfügbar');
+      }
+      function requestQr() {
+        if (!loginVisible || revision !== loginRevision || loginQrRequest) { return; }
+        if (!relay) { qrUnavailable(); return; }
+        if (focused === retryButton) { focusElement(document.getElementById('login-submit')); }
+        retryButton.style.display = 'none';
+        qrStatus.textContent = 'QR-Code wird geladen …';
+        loginQrRequest = window.SMAIRYS_HTTP.request({ method: 'POST', url: relay + '/api/tv/quick-connect-qr', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server: base, code: result.code }) }, function (qrError, data) {
           if (!loginVisible || revision !== loginRevision) { return; }
           loginQrRequest = null;
-          if (qrError || !data || typeof data.svg !== 'string' || !/^<svg[\s>]/.test(data.svg) || data.svg.length > 262144 || typeof data.tvToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.tvToken)) { fail('QR-Code nicht verfügbar'); return; }
-          loginPairToken = data.tvToken; loginPairBase = companionAddress(base);
+          if (qrError || !data || typeof data.svg !== 'string' || !/^<svg[\s>]/.test(data.svg) || data.svg.length > 262144 || typeof data.tvToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(data.tvToken)) {
+            qrUnavailable();
+            return;
+          }
+          loginPairToken = data.tvToken; loginPairBase = relay;
+          qr.onerror = function () {
+            if (!loginVisible || revision !== loginRevision) { return; }
+            window.SMAIRYS_HTTP.request({ method:'POST', url:relay + '/api/tv/close', headers:{Authorization:'Bearer ' + loginPairToken, 'Content-Type':'application/json'}, body:'{}' }, function () {});
+            loginPairToken = ''; loginPairBase = '';
+            qr.style.display = 'none';
+            document.getElementById('login-code').textContent = backupCode;
+            qrUnavailable();
+          };
           qr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
           qr.style.display = 'block'; qrStatus.textContent = '';
+          qrHint.textContent = 'QR-Code zur Anmeldung scannen';
           document.getElementById('login-code').textContent = '';
         });
       }
+      retryLoginQr = requestQr;
+      requestQr();
       loginTimer = window.setTimeout(poll, 1500);
     });
   }
@@ -574,7 +639,8 @@
     var base = serverInput.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, ''), username = user.value, enteredPassword = password.value, revision;
     if (loginBusy) { return; }
     if (!username.replace(/^\s+|\s+$/g, '')) { loginStatus('Benutzername eingeben.'); focusElement(user); return; }
-    cancelRestore(); cancelLoginQuick();
+    cancelRestore(); cancelProfileSwitch(); cancelLoginQuick();
+    resetLoginQr('Anmeldung läuft …');
     try { loginClient = window.SMAIRYS_JELLYFIN.create(base); }
     catch (error) { password.value = ''; loginStatus('Serveradresse prüfen.'); return; }
     revision = loginRevision; loginBusy = true; user.readOnly = true; password.readOnly = true; loginStatus('Anmeldung läuft …');
@@ -592,7 +658,8 @@
     var input = document.getElementById('login-server-input'), base;
     try { base = window.SMAIRYS_JELLYFIN.normalizeAddress(input.value); }
     catch (error) { loginStatus('Serveradresse prüfen.'); focusElement(input); return; }
-    cancelRestore(); serverInput.value = base; loginStatus('');
+    cancelRestore(); cancelProfileSwitch(); serverInput.value = base; loginStatus('');
+    renderProfiles(document.getElementById('login-profiles'));
     document.getElementById('login-server-box').style.display = 'none';
     focusElement(document.getElementById('login-user')); startLoginQuick();
   }
@@ -603,16 +670,42 @@
     document.getElementById('auth-password').value = rememberedConnection && rememberedConnection.server === base && rememberedConnection.username === user ? rememberedConnection.password : '';
   }
 
-  function forgetProfile() {
-    var base = serverInput.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, '');
-    var cleared = false;
-    rememberedConnection = { server: base, username: '', password: '' };
+  function signOutProfile(id) {
+    var base = serverInput.value.trim().replace(/\/+$/, '');
+    var active = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
+    var profile = profilesForServer().filter(function (p) { return p.session.userId === id; })[0];
+    var signingOutActive = active ? active.userId === id : typeof id === 'undefined';
+    var username = profile ? profile.username : document.getElementById('auth-user').value;
+    var storedProfileRemoved = true;
+    if (!signingOutActive && !profile) { return; }
     cancelRestore();
-    try { window.localStorage.setItem('smairys.connection', JSON.stringify(rememberedConnection)); cleared = clearStoredSession(); writeProfiles(storedProfiles().filter(function (p) { return p.server !== base; })); renderProfiles(); } catch (error) { cleared = false; }
-    document.getElementById('auth-user').value = '';
-    document.getElementById('auth-password').value = '';
-    document.getElementById('profile-name').textContent = 'Melde dich bei deiner Mediathek an.';
-    setConnectionStatus(cleared ? 'ok' : 'error', cleared ? 'Gespeicherte Anmeldung gelöscht.' : 'Anmeldung konnte nicht dauerhaft gelöscht werden.');
+    cancelProfileSwitch();
+    try {
+      var saved = JSON.parse(window.localStorage.getItem('smairys.session') || 'null');
+      if (signingOutActive || (saved && saved.server === base && saved.session && saved.session.userId === id)) {
+        if (!clearStoredSession()) { throw new Error('Stored session could not be removed'); }
+      }
+      if (profile) { writeProfiles(storedProfiles().filter(function (p) { return p.server !== base || p.session.userId !== id; })); }
+    } catch (error) {
+      storedProfileRemoved = false;
+    }
+    if (signingOutActive || (rememberedConnection && rememberedConnection.server === base && rememberedConnection.username === username)) {
+      rememberConnection(base, signingOutActive ? username : '', '');
+    }
+    if (signingOutActive) {
+      endSession(false, storedProfileRemoved);
+      closeConnection();
+      setPage('start');
+      if (previewMode && profilesForServer().length) { openConnection(); }
+      else { showLogin(); if (loginVisible) { startLoginQuick(); } }
+    } else {
+      window.SMAIRYS_JELLYFIN.create(base).logout(profile.session);
+      renderProfiles();
+      showProfileRemoval(true);
+    }
+    var message = storedProfileRemoved ? username + ' abgemeldet.' : 'Lokaler Speicher nicht verfügbar. Gespeichertes Profil später erneut prüfen.';
+    setConnectionStatus(storedProfileRemoved ? 'ok' : 'error', message);
+    if (loginVisible && !storedProfileRemoved) { loginStatus(message); }
   }
 
   function applyBranding() {
@@ -2309,6 +2402,22 @@
   }
 
   function phoneStatus(message) { document.getElementById('phone-status').textContent = message; }
+  function phoneActions(showRetry, showStop) {
+    var retry = document.getElementById('phone-retry'), stop = document.getElementById('phone-stop');
+    var visible = isDisplayed(document.getElementById('phone-view'));
+    retry.style.display = showRetry ? 'inline-block' : 'none';
+    stop.style.display = showStop ? 'inline-block' : 'none';
+    if (visible && ((showRetry && focused === document.getElementById('phone-done')) || (!showRetry && focused === retry) || (!showStop && focused === stop))) {
+      focusElement(showRetry ? retry : document.getElementById('phone-done'));
+    }
+  }
+  function phoneBridgeLost(error) {
+    var image = document.getElementById('phone-qr');
+    phoneIdentity('');
+    phoneStatus(error && error.status === 401 ? 'Kopplung abgelaufen. Erstelle einen neuen QR-Code.' : 'Verbindung unterbrochen.');
+    image.onerror = null; image.style.display = 'none'; image.removeAttribute('src');
+    phoneActions(true, false);
+  }
   function phoneIdentity(name) {
     phoneDeviceName = name || '';
     document.getElementById('profile-connect').textContent = phoneDeviceName ? phoneDeviceName + ' verbunden' : 'Smairys Connect nutzen';
@@ -2319,8 +2428,8 @@
     if (!isConnected() || !window.SMAIRYS_PHONE) { return; }
     if (phoneBridge) { phoneBridge.close(); }
     bridge = window.SMAIRYS_PHONE.create({base:base, mediaBase:serverInput.value, client:session, transport:window.SMAIRYS_HTTP, onPlay:playFromPhone,
-      onConnected:function (name) { if (bridge === phoneBridge) { phoneIdentity(name || 'Handy'); phoneStatus(phoneDeviceName + ' verbunden.'); } },
-      onError:function () { if (bridge === phoneBridge) { phoneIdentity(''); phoneStatus('Verbindung beendet.'); } }});
+      onConnected:function (name) { if (bridge === phoneBridge) { phoneIdentity(name || 'Handy'); phoneStatus(phoneDeviceName + ' verbunden.'); phoneActions(false, true); } },
+      onError:function (error) { if (bridge === phoneBridge) { phoneBridgeLost(error); } }});
     phoneBridge = bridge;
     function complete() {
       if (bridge !== phoneBridge || session !== jellyfin || !isConnected()) { window.SMAIRYS_HTTP.request({method:'POST',url:base + '/api/tv/close',headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},body:'{}'}, function () {}); return; }
@@ -2336,7 +2445,14 @@
   function showPhoneQr(bridge, image) {
     bridge.qr(function (error, svg) {
       if (bridge !== phoneBridge || phoneDeviceName) { return; }
-      if (error) { phoneStatus('QR-Code nicht verfügbar.'); bridge.close(); return; }
+      function qrFailed() {
+        if (bridge !== phoneBridge || phoneDeviceName) { return; }
+        image.onerror = null; image.style.display = 'none'; image.removeAttribute('src');
+        phoneStatus('QR-Code nicht verfügbar.');
+        bridge.close(); phoneActions(true, false);
+      }
+      if (error) { qrFailed(); return; }
+      image.onerror = qrFailed;
       image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       image.style.display = 'block'; phoneStatus('QR-Code scannen.');
     });
@@ -2363,23 +2479,28 @@
     document.getElementById('profile-main').style.display = 'none';
     document.getElementById('phone-view').style.display = 'block';
     document.getElementById('connection-title').textContent = 'Smairys Connect';
-    image.style.display = 'none'; image.removeAttribute('src');
+    image.onerror = null; image.style.display = 'none'; image.removeAttribute('src');
     focusElement(document.getElementById('phone-done'));
+    phoneActions(false, Boolean(phoneDeviceName));
     if (phoneBridge && phoneBridge.isActive()) { if (phoneDeviceName) { phoneStatus(phoneDeviceName + ' verbunden.'); } else { showPhoneQr(phoneBridge, image); } return; }
-    if (!isConnected() || !companionUrl || !window.SMAIRYS_PHONE || !window.SMAIRYS_HTTP) { phoneStatus('Verbindung nicht verfügbar.'); return; }
+    if (!isConnected() || !companionUrl || !window.SMAIRYS_PHONE || !window.SMAIRYS_HTTP) { phoneStatus('Verbindung nicht verfügbar. Prüfe die Serveradresse.'); phoneActions(true, false); return; }
+    if (phoneBridge) { phoneBridge.close(); }
     phoneStatus('Wird verbunden …');
     phoneBridge = window.SMAIRYS_PHONE.create({base:companionUrl,mediaBase:serverInput.value,client:jellyfin,transport:window.SMAIRYS_HTTP,onPlay:playFromPhone,
-      onConnected:function (name) { phoneIdentity(name || 'Handy'); phoneStatus(phoneDeviceName + ' verbunden.'); image.style.display = 'none'; image.removeAttribute('src'); },
-      onError:function () { phoneIdentity(''); phoneStatus('Verbindung beendet.'); image.style.display = 'none'; image.removeAttribute('src'); }});
+      onConnected:function (name) { phoneIdentity(name || 'Handy'); phoneStatus(phoneDeviceName + ' verbunden.'); image.onerror = null; image.style.display = 'none'; image.removeAttribute('src'); phoneActions(false, true); },
+      onError:phoneBridgeLost});
     var bridge = phoneBridge;
     bridge.pair(function (error) {
       if (bridge !== phoneBridge) { return; }
-      if (error) { phoneStatus('Verbindungsdienst nicht erreichbar.'); return; }
+      if (error) {
+        phoneStatus(error.status === 429 ? 'Verbindungsdienst beschäftigt. Versuche es gleich erneut.' : 'Verbindungsdienst nicht erreichbar. Prüfe, ob Smairys Connect auf dem PC läuft.');
+        phoneActions(true, false); return;
+      }
       showPhoneQr(bridge, image);
     });
   }
   function closePhoneView() {
-    if (phoneBridge && !phoneBridge.isActive()) { phoneBridge.close(); phoneBridge = null; }
+    if (phoneBridge && !phoneDeviceName) { phoneBridge.close(); phoneBridge = null; }
     document.getElementById('phone-view').style.display = 'none';
     document.getElementById('phone-qr').removeAttribute('src');
     document.getElementById('profile-main').style.display = 'block';
@@ -2406,6 +2527,7 @@
 
   function closeConnection() {
     cancelProfileSwitch();
+    if (isDisplayed(document.getElementById('phone-view'))) { closePhoneView(); }
     document.getElementById('phone-qr').removeAttribute('src');
     document.getElementById('phone-view').style.display = 'none';
     cancelRequest('Verbindung abgebrochen.');
@@ -2453,12 +2575,13 @@
     renderProfiles();
     document.getElementById('quick-open').style.display = connected ? 'none' : 'inline-block';
     document.getElementById('auth-logout').style.display = connected ? 'inline-block' : 'none';
+    document.getElementById('auth-logout').textContent = connected && document.getElementById('auth-user').value ? document.getElementById('auth-user').value + ' abmelden' : 'Aktives Profil abmelden';
     document.getElementById('phone-open').style.display = connected ? 'inline-block' : 'none';
     document.querySelector('.profile-actions').className = connected ? 'profile-actions is-connected' : 'profile-actions';
     serverInput.readOnly = connected;
   }
 
-  function endSession(keepProfile) {
+  function endSession(keepProfile, storedProfileRemoved) {
     genreRevision += 1;
     if (genreRequest) { genreRequest.abort(); genreRequest = null; }
     genreItems = []; genreTotal = null; genreError = false;
@@ -2467,7 +2590,7 @@
     resetDiscoverOptions();
     if(clipCreateRequest){clipCreateRequest.abort();clipCreateRequest=null;}if(clipRequest){clipRequest.abort();clipRequest=null;}
     if(clipJobTimer!==null){window.clearTimeout(clipJobTimer);clipJobTimer=null;}if(clipJobRequest){clipJobRequest.abort();clipJobRequest=null;}clipJobItem='';clipJobId='';
-    cancelRestore(); if (!keepProfile) { clearStoredSession(); }
+    cancelRestore(); if (!keepProfile && !storedProfileRemoved) { clearStoredSession(); }
     if (phoneBridge) { phoneBridge.close(); phoneBridge = null; } phoneIdentity(''); phoneMovie = null;
     homeDirty = false; homeRestore = null; homeRefreshFocus = null;
     playerReportRevision += 1;
@@ -2484,7 +2607,7 @@
     if (jellyfin && !keepProfile) {
       var active = typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
       var server = serverInput.value.trim().replace(/\/+$/, '');
-      if (active) {
+      if (active && !storedProfileRemoved) {
         try { writeProfiles(storedProfiles().filter(function (p) { return p.server !== server || p.session.userId !== active.userId; })); } catch (ignore) {}
       }
       jellyfin.logout();
@@ -2726,7 +2849,7 @@
   function updateDetailScroll() {
     var text = document.getElementById('detail-text-scroll');
     text.scrollTop = 0;
-    document.getElementById('detail-read').textContent = 'Beschreibung';
+    document.getElementById('detail-read').textContent = 'Handlung lesen';
     document.getElementById('detail-scroll-hint').style.display = 'none';
     document.getElementById('detail-read').style.display = document.getElementById('detail-description').textContent ? 'inline-block' : 'none';
   }
@@ -2735,6 +2858,7 @@
     detailRevision += 1;
     if (detailClock !== null) { window.clearInterval(detailClock); detailClock = null; }
     detailClockItem = null;
+    detailPlaybackItem = null;
     if (detailRequest) { detailRequest.abort(); detailRequest = null; }
     if (trailerRequest) { trailerRequest.abort(); trailerRequest = null; }
     trailerId = ''; document.getElementById('trailer-button').style.display = 'none';
@@ -2863,7 +2987,7 @@
           document.getElementById('cast-status').textContent = 'Details nicht verfügbar. Bitte Film erneut öffnen.'; return;
         }
         document.getElementById('detail-description').textContent = detail.description || item.description || 'Keine Beschreibung verfügbar.';
-        detailClockItem = detail; detailMetadata(detail);
+        detailClockItem = detail; detailPlaybackItem = detail; detailMetadata(detail);
         setDetailImages(detail.imageUrl || item.imageUrl || '', detail.backdropUrl || item.backdropUrl || '');
         detailFavorite = detail.isFavorite; setFavoriteButton(); document.getElementById('save-button').setAttribute('aria-disabled', 'false');
         castItems = detail.people || [];
@@ -2884,7 +3008,8 @@
   }
 
   function updatePlayerTimeline() {
-    var position = playerAdapter ? playerAdapter.getPosition() : NaN;
+    var desired = playerNextSeek !== null ? playerNextSeek : playerSeekTarget;
+    var position = desired !== null ? desired : (playerAdapter ? playerAdapter.getPosition() : NaN);
     var duration = playerAdapter ? playerAdapter.getDuration() : NaN;
     var valid = isFinite(position) && position >= 0 && isFinite(duration) && duration > 0;
     var timeline = document.getElementById('player-timeline');
@@ -2910,7 +3035,7 @@
     document.getElementById('clip-entry').style.display = playerController && playerController.getState()==='paused' && playerInfo && !playerIsTrailer && !playerIsClip ? 'block' : 'none';
     if (playerHideTimer !== null) { window.clearTimeout(playerHideTimer); }
     playerHideTimer = window.setTimeout(function () {
-      if (modal === 'player' && playerController && playerController.getState() === 'playing' && !seekRate) {
+      if (modal === 'player' && !playerRetry && playerController && playerController.getState() === 'playing' && !seekRate) {
         focusElement(document.getElementById('player-toggle'));
         controls.style.display = 'none';
         removeClass(document.getElementById('player-view'), 'has-hud');
@@ -2929,13 +3054,28 @@
     if (message && modal === 'player') { document.getElementById('player-status').textContent = message; playerControls(); }
   }
   function seekBy(seconds) {
-    var duration, position, target;
-    if (!playerController || !playerAdapter || playerResumePending || clipSelection || clipRestorePending || (playerController.getState() !== 'playing' && playerController.getState() !== 'paused')) { return false; }
-    duration = playerAdapter.getDuration(); position = playerAdapter.getPosition();
+    var duration, position, target, state;
+    if (!playerController || !playerAdapter || playerRetry || playerResumePending || clipSelection || clipRestorePending) { return false; }
+    state = playerController.getState();
+    if (state !== 'playing' && state !== 'paused' && state !== 'seeking' && state !== 'buffering') { return false; }
+    duration = playerAdapter.getDuration();
+    position = playerNextSeek !== null ? playerNextSeek : (playerSeekTarget !== null ? playerSeekTarget : playerAdapter.getPosition());
     if (!isFinite(duration) || duration <= 1 || !isFinite(position)) { return false; }
     target = Math.max(0.05, Math.min(duration - 0.05, position + seconds));
-    if (Math.abs(target - position) < 0.05) { return false; }
-    return playerController.seek(target);
+    if (Math.abs(target - position) < 0.05) { return true; }
+    if (state === 'seeking' || state === 'buffering') {
+      playerNextSeek = target; playerControls(); return true;
+    }
+    playerSeekTarget = target;
+    if (playerController.seek(target)) { return true; }
+    playerSeekTarget = null; return false;
+  }
+  function startQueuedPlayerSeek() {
+    var target = playerNextSeek;
+    playerNextSeek = null; playerSeekTarget = target;
+    if (target !== null && playerController.seek(target)) { return true; }
+    playerSeekTarget = null;
+    return false;
   }
   function fastSeekTick() {
     var state;
@@ -3320,15 +3460,52 @@
 
   function reportPlayer(kind) {
     if (playerReportsSuppressed || playerResumePending || !playerStarted || !playerInfo || !jellyfin || !jellyfin.isAuthenticated()) { return; }
-    if (playerAdapter && playerController && playerController.getState() !== 'seeking') { playerPosition = playerAdapter.getPosition(); }
+    if (playerAdapter && playerController && (playerController.getState() === 'playing' || playerController.getState() === 'paused')) { playerPosition = playerAdapter.getPosition(); }
     playerReports.push({ client: jellyfin, kind: kind, info: playerInfo, position: playerPosition, paused: !!(playerController && playerController.getState() === 'paused') });
     sendPlayerReports();
+  }
+
+  function clearPlayerLoadDeadline() {
+    if (playerLoadDeadline !== null) { window.clearTimeout(playerLoadDeadline); playerLoadDeadline = null; }
+  }
+
+  function disposePlayerController() {
+    var controller = playerController;
+    playerController = null;
+    if (controller) { controller.dispose(); }
+  }
+
+  function offerPlayerRetry(text, allowAlternate) {
+    var resume = playerResumePending ? playerResumeTarget : playerPosition;
+    clearPlayerLoadDeadline();
+    playerNextSeek = null; playerSeekTarget = null;
+    playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: !!(allowAlternate && playerInfo && playerInfo.playMethod === 'DirectPlay') };
+    document.getElementById('player-status').textContent = text;
+    document.getElementById('player-toggle').textContent = playerRetry.forceHls ? 'Alternativ starten' : 'Erneut versuchen';
+    playerControls(); focusElement(document.getElementById('player-toggle'));
+  }
+
+  function startPlayerDeadline(version, state) {
+    clearPlayerLoadDeadline();
+    playerLoadDeadline = window.setTimeout(function () {
+      playerLoadDeadline = null;
+      if (version !== playerRevision || modal !== 'player' || !playerController || playerController.getState() !== state) { return; }
+      if (state === 'seeking') {
+        document.getElementById('player-status').textContent = 'Sprung dauert länger. Mit Zurück beenden.';
+        playerControls();
+        return;
+      }
+      disposePlayerController();
+      offerPlayerRetry(state === 'preparing' ? 'Video startet nicht.' : 'Video lädt zu lange nach.', true);
+    }, state === 'buffering' ? 25000 : 18000);
   }
 
   function stopPlayer() {
     var returnToTrailer = playerIsTrailer;
     var returnToClips = playerIsClip;
     playerRevision += 1;
+    clearPlayerLoadDeadline(); playerRetry = null;
+    playerSeekTarget = null; playerNextSeek = null;
     if (playerTimelineTimer !== null) { window.clearInterval(playerTimelineTimer); playerTimelineTimer = null; }
     document.getElementById('player-exit').style.display = 'none';
     stopFastSeek();
@@ -3339,7 +3516,7 @@
     if (playerTimer !== null) { window.clearInterval(playerTimer); playerTimer = null; }
     if (playerHideTimer !== null) { window.clearTimeout(playerHideTimer); playerHideTimer = null; }
     reportPlayer('stopped');
-    if (playerController) { playerController.dispose(); playerController = null; }
+    disposePlayerController();
     stopServerSubtitle(); subtitleEnabled = false; playerLanguageApplied = false; playerTrackMenu = ''; playerTrackChoices = [];
     document.getElementById('track-menu').style.display = 'none';
     playerAdapter = null; playerInfo = null; playerStarted = false; playerPosition = 0; playerResumePending = false; playerResumeTarget = 0; playerResumeSeekStarted = false; playerReportsSuppressed = false;
@@ -3349,9 +3526,10 @@
     if (modal === 'player') { modal = 'detail'; focusElement(document.getElementById(returnToClips ? 'detail-clips' : (returnToTrailer && trailerId ? 'trailer-button' : 'play-button'))); }
   }
 
-  function startPlayer(asTrailer) {
+  function startPlayer(asTrailer, recovery) {
     var version;
     var targetId = asTrailer === true ? trailerId : activeMovieId;
+    var cached = detailPlaybackItem;
     var api = window.webapis && window.webapis.avplay;
     var title = document.getElementById('detail-title').textContent;
     if (!isConnected() || !targetId || playerRequest || playerController) { return; }
@@ -3362,11 +3540,13 @@
     if (!api || !window.SMAIRYS_AVPLAY || typeof jellyfin.playbackInfo !== 'function') {
       document.getElementById('detail-footnote').textContent = 'Wiedergabe auf diesem Gerät nicht verfügbar.'; return;
     }
+    detailPlaybackItem = null;
     modal = 'player';
     playerIsTrailer = asTrailer === true;
     playerIsClip = false;
+    if (recovery) { playerResumeTarget = recovery.position; playerResumePending = recovery.position > 0; }
     document.getElementById('player-title').textContent = playerIsTrailer ? 'Trailer · ' + title : title;
-    document.getElementById('player-status').textContent = 'Wird geladen …';
+    document.getElementById('player-status').textContent = 'Filmdaten werden geladen …';
     document.getElementById('player-toggle').textContent = 'Pause';
     document.getElementById('player-view').style.display = 'block';
     playerControls(); focusElement(document.getElementById('player-toggle'));
@@ -3374,17 +3554,18 @@
     function startWithDetail(detailError, detail) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
-      if (detailError || !detail) { document.getElementById('player-status').textContent = 'Film konnte nicht geladen werden.'; return; }
+      if (detailError || !detail) { offerPlayerRetry('Filmdaten konnten nicht geladen werden.', false); return; }
+      document.getElementById('player-status').textContent = 'Videoquelle wird geladen …';
       playerRequest = jellyfin.playbackInfo(targetId, function (error, info) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
-      if (error || !info) { document.getElementById('player-status').textContent = 'Film konnte nicht geladen werden.'; return; }
+      if (error || !info) { offerPlayerRetry('Videoquelle konnte nicht geladen werden.', false); return; }
       playerInfo = info;
       playerReportsSuppressed = playerIsTrailer;
-      playerResumeTarget = !playerIsTrailer ? detail.resumeSeconds : 0;
+      playerResumeTarget = !playerIsTrailer ? (recovery ? recovery.position : detail.resumeSeconds) : 0;
       playerResumePending = playerResumeTarget > 0;
       try {
-        playerAdapter = window.SMAIRYS_AVPLAY.create(api);
+        playerAdapter = window.SMAIRYS_AVPLAY.create(api, { resumeBufferSeconds: 12 });
         playerAdapter.setSubtitleListener(function (duration, text) {
           var milliseconds;
           if (version !== playerRevision || modal !== 'player' || !subtitleEnabled || subtitleCues) { return; }
@@ -3396,22 +3577,28 @@
         });
         playerController = window.SMAIRYS_PLAYBACK.createController(playerAdapter);
         playerController.subscribe(function (event) {
-          if (version !== playerRevision || modal !== 'player') { return; }
+          if (version !== playerRevision || modal !== 'player' || !playerController) { return; }
+          clearPlayerLoadDeadline();
           if (event.state === 'playing') {
             if (playerResumePending) {
               if (!playerResumeSeekStarted) {
                 playerResumeSeekStarted = true;
-                if (!playerController.seek(playerResumeTarget)) { document.getElementById('player-status').textContent = 'Fortsetzen fehlgeschlagen.'; }
+                if (!playerController.seek(playerResumeTarget) && !playerRetry) {
+                  disposePlayerController();
+                  offerPlayerRetry('Fortsetzen fehlgeschlagen.', true);
+                }
                 return;
               }
               if (event.previous !== 'seeking' && event.previous !== 'buffering') { return; }
               playerPosition = playerAdapter.getPosition();
               if (Math.abs(playerPosition - playerResumeTarget) > 10) {
-                document.getElementById('player-status').textContent = 'Fortsetzen fehlgeschlagen.';
+                disposePlayerController();
+                offerPlayerRetry('Fortsetzen fehlgeschlagen.', true);
                 return;
               }
               playerResumePending = false;
             }
+            if (!clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
             preferGermanAudio();
             document.getElementById('player-status').textContent = seekRate ? (seekDirection > 0 ? 'Vorspulen' : 'Zurückspulen') + ' · ' + (seekRate / 60) + ' Min. pro Sprung · OK stoppen' : 'Wiedergabe';
             document.getElementById('player-toggle').textContent = 'Pause';
@@ -3419,6 +3606,7 @@
             else if (!seekRate) { reportPlayer('progress'); }
             playerControls();
           } else if (event.state === 'paused') {
+            if (!clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
             if (clipSeekPending) {
               clipSeekPending=false;
               if (clipSelection && !clipSeekDirty) { var actual=playerAdapter.getPosition(), desired=clipSelection.snapshot().position; clipSelection.move(actual-desired); renderClipSelection(); document.getElementById('clip-status').textContent=''; }
@@ -3429,17 +3617,19 @@
             document.getElementById('player-toggle').textContent = 'Fortsetzen';
             if (!seekRate) { reportPlayer('progress'); } playerControls();
           } else if (event.state === 'buffering' || event.state === 'preparing' || event.state === 'seeking') {
-            document.getElementById('player-status').textContent = 'Wird geladen …';
+            document.getElementById('player-status').textContent = event.state === 'preparing' ? 'Video wird gestartet …' : (event.state === 'seeking' ? 'Springt zur gewählten Stelle …' : 'Video puffert …');
+            startPlayerDeadline(version, event.state);
           } else if (event.state === 'error') {
-            stopFastSeek(); document.getElementById('player-status').textContent = 'Wiedergabe fehlgeschlagen.'; playerControls();
+            stopFastSeek(); offerPlayerRetry('Wiedergabe fehlgeschlagen.', true);
           } else if (event.state === 'stopped') { stopPlayer(); }
         });
         playerController.load(info.url);
         if (version === playerRevision && playerController) { playerTimer = window.setInterval(function () { if (playerController && playerController.getState() === 'playing' && !seekRate) { preferGermanAudio(); reportPlayer('progress'); } }, 10000); }
-      } catch (ignore) { document.getElementById('player-status').textContent = 'Wiedergabe nicht verfügbar.'; }
-      });
+      } catch (ignore) { offerPlayerRetry('Wiedergabe nicht verfügbar.', true); }
+      }, null, recovery);
     }
     if (playerIsTrailer) { startWithDetail(null, { resumeSeconds: 0 }); }
+    else if (cached && cached.id === targetId) { startWithDetail(null, cached); }
     else { playerRequest = jellyfin.movieDetails(targetId, startWithDetail); }
   }
 
@@ -3482,16 +3672,16 @@
     if (action === 'login-submit') { submitLogin(); }
     else if (action === 'login-server') { if (loginBusy) { return; } document.getElementById('login-server-input').value = serverInput.value; document.getElementById('login-server-box').style.display = 'block'; focusElement(document.getElementById('login-server-input')); }
     else if (action === 'login-server-save') { saveLoginServer(); }
-    else if (action === 'login-qr-retry') { startLoginQuick(); }
+    else if (action === 'login-qr-retry') { if (retryLoginQr) { retryLoginQr(); } else { startLoginQuick(); } }
     else if (targetPage === 'filme' && page === 'suche' && !searchActorId && !seriesContext) { closeDiscoverSearch(); }
     else if (targetPage) { setPage(targetPage); }
     else if (action === 'connection') { openConnection(); }
     else if (action === 'app-update' && updater && !modal) { updater.install(); }
     else if (action === 'close-connection') { closeConnection(); }
     else if (action === 'check') { checkServer(); }
-    else if (action === 'phone-open') { showPhoneConnection(); }
+    else if (action === 'phone-open' || action === 'phone-retry') { showPhoneConnection(); }
     else if (action === 'phone-done') { closePhoneView(); }
-    else if (action === 'phone-stop') { if (phoneBridge) { phoneBridge.close(); phoneBridge = null; } phoneIdentity(''); phoneStatus('Verbindung getrennt.'); document.getElementById('phone-qr').style.display = 'none'; document.getElementById('phone-qr').removeAttribute('src'); }
+    else if (action === 'phone-stop') { if (phoneBridge) { phoneBridge.close(); phoneBridge = null; } phoneIdentity(''); phoneStatus('Verbindung getrennt.'); phoneActions(true, false); document.getElementById('phone-qr').style.display = 'none'; document.getElementById('phone-qr').removeAttribute('src'); }
     else if (action === 'quick-open' || action === 'quick-retry') { openQuickConnect(); }
     else if (action === 'quick-cancel') { closeAuth(); focusElement(document.getElementById('quick-open')); }
     else if (action === 'profile-switch') { switchProfile(element.getAttribute('data-profile-id')); }
@@ -3508,6 +3698,7 @@
       if (document.getElementById('auth-user').value && document.getElementById('auth-password').value) { submitAuth(); }
     }
     else if (action === 'settings-open') {
+      showProfileRemoval(false);
       document.getElementById('profile-main').style.display = 'none';
       document.getElementById('settings-view').style.display = 'block';
       document.getElementById('connection-title').textContent = 'Einstellungen';
@@ -3520,10 +3711,11 @@
       document.getElementById('connection-title').textContent = 'Wer schaut gerade?';
       focusElement(document.getElementById('settings-open'));
     }
-    else if (action === 'forget-profile') { forgetProfile(); }
+    else if (action === 'forget-profile') { showProfileRemoval(element.getAttribute('aria-expanded') !== 'true'); }
+    else if (action === 'profile-remove') { signOutProfile(element.getAttribute('data-remove-id')); }
     else if (action === 'auth-submit') { submitAuth(); }
     else if (action === 'auth-cancel') { closeAuth(); focusElement(document.getElementById('auth-open')); }
-    else if (action === 'auth-logout') { endSession(); rememberConnection(serverInput.value.replace(/^\s+|\s+$/g, '').replace(/\/+$/, ''), document.getElementById('auth-user').value, ''); closeConnection(); setPage('start'); setConnectionStatus('', 'Abgemeldet.'); showLogin(); if (loginVisible) { startLoginQuick(); } }
+    else if (action === 'auth-logout') { var session = jellyfin && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null; signOutProfile(session ? session.userId : undefined); }
     else if (action === 'samples') { focusElement(activeCards()[0]); }
     else if (action === 'detail') { openDetail(parseInt(element.getAttribute('data-item'), 10)); }
     else if (action === 'collection-open') { openCollection(element.getAttribute('data-movie-id')); }
@@ -3686,6 +3878,7 @@
       }
     }
     else if (action === 'player-back' || action === 'player-forward') { if (!seekBy(action === 'player-forward' ? 10 : -10)) { document.getElementById('player-status').textContent = 'Springen nicht verfügbar.'; } playerControls(); }
+    else if (action === 'player-toggle' && playerRetry) { var retryPlayback = playerRetry; stopPlayer(); startPlayer(retryPlayback.trailer, retryPlayback); }
     else if (action === 'player-toggle' && playerController) { if (playerController.getState() === 'playing') { playerController.pause(); } else if (playerController.getState() === 'paused') { playerController.play(); } playerControls(); }
     else if (action === 'close-detail') { closeDetail(); }
     else if (action === 'reading-close') { document.getElementById('reading-view').style.display = 'none'; modal = 'detail'; focusElement(document.getElementById('detail-read')); }
@@ -3812,7 +4005,16 @@
           else if (key === 37 || key === 39) { var choices = document.querySelectorAll('.motion-choice'); var choiceIndex = indexOfNode(choices, focused); focusElement(choices[Math.max(0, Math.min(choices.length - 1, choiceIndex + (key === 39 ? 1 : -1)))]); }
           return true;
         }
-        if (action === 'forget-profile') { if (key === 38) { focusElement(activeMotion); } return true; }
+        if (action === 'forget-profile') {
+          if (key === 38) { focusElement(activeMotion); }
+          else if (key === 40) { focusElement(document.getElementById('profile-removal').firstChild); }
+          return true;
+        }
+        if (action === 'profile-remove') {
+          if (key === 38) { focusElement(focused.previousElementSibling || document.getElementById('forget-profile')); }
+          else if (key === 40) { focusElement(focused.nextElementSibling); }
+          return true;
+        }
       }
       if (modal === 'reading' || modal === 'person-reading') {
         var readingText = document.getElementById(modal === 'reading' ? 'reading-text' : 'person-reading-text');
@@ -4115,6 +4317,7 @@
     } else if (key === 13) {
       if (event.target && event.target.tagName === 'INPUT') { return; }
       event.preventDefault();
+      if (event.repeat && focused && /^(profile-remove|profile-switch|auth-logout)$/.test(focused.getAttribute('data-action'))) { return; }
       if (pressed && (modal === 'genre-modal' || pressed.getAttribute('data-zone') === 'genre-modal')) { return; }
       clearPressed();
       pressed = focused;

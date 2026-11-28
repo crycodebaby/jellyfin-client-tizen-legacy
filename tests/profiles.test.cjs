@@ -4,6 +4,59 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const {createPreviewServer}=require('../scripts/preview.cjs');
 
+test('TV meldet nur das gewählte Profil ab und bietet übrige Profile ohne Passwort an', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const logouts = [];
+  try {
+    await page.addInitScript(url => {
+      if (localStorage.getItem('smairys.connection')) return;
+      const profiles = ['Alex', 'Julia', 'Robin'].map(name => ({
+        server: url, username: name, session: { userId: name, token: 'test-' + name, deviceId: 'tv-' + name }
+      }));
+      localStorage.setItem('smairys.connection', JSON.stringify({ server: url, username: 'Alex' }));
+      localStorage.setItem('smairys.session', JSON.stringify(profiles[0]));
+      localStorage.setItem('smairys.profiles', JSON.stringify(profiles));
+    }, base);
+    await page.route('**/Users/Alex', route => route.fulfill({ json: { Id: 'Alex', Name: 'Alex' } }));
+    await page.route('**/Users/Julia', route => route.fulfill({ json: { Id: 'Julia', Name: 'Julia' } }));
+    await page.route('**/QuickConnect/Initiate', route => route.fulfill({ status: 503 }));
+    await page.route('**/Items?*', route => route.fulfill({ json: { Items: [], StartIndex: 0, TotalRecordCount: 0 } }));
+    await page.route('**/Sessions/Logout', route => {
+      logouts.push(route.request().headers().authorization);
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(base);
+    await page.locator('#welcome-modal').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#profile-button').click();
+    await page.locator('#settings-open').click();
+    await page.locator('#forget-profile').click();
+    assert.equal(await page.locator(':focus').getAttribute('data-remove-id'), 'Alex');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#profile-button-name').textContent(), 'Alex');
+    assert.equal(await page.locator('[data-remove-id="Robin"]').count(), 0);
+    await page.keyboard.press('Enter');
+    await page.locator('#login-view').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'Julia');
+    assert.equal(await page.locator('#login-profiles button').count(), 1);
+    await page.locator('#login-qr-retry').waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('#login-view').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#profile-button-name').textContent(), 'Julia');
+    assert.equal(logouts.length, 2);
+    assert.match(logouts[0], /DeviceId="tv-Robin".*Token="test-Robin"/);
+    assert.match(logouts[1], /DeviceId="tv-Alex".*Token="test-Alex"/);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('profile-button-name').textContent === 'Julia');
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('Zwei Profile wechseln ohne Logout und erhalten getrennte Sitzungstoken', async () => {
   const server=createPreviewServer();
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

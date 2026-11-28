@@ -9,6 +9,7 @@ function runtimeFiles() {
     'branding/config.js', 'branding/app-icon.png', 'branding/tv-mark.png', 'branding/tv-icon.png',
     'assets/duo.svg', 'assets/hero-landscape.svg', 'assets/portrait.svg',
     'assets/home-latest.jpg', 'assets/home-classics.jpg',
+    'assets/home-latest-panorama.jpg', 'assets/home-classics-panorama.jpg',
     'assets/poster-collection.svg', 'assets/poster-dunes.svg', 'assets/poster-horizon.svg',
     'assets/poster-night.svg', 'assets/poster-orbit.svg', 'assets/poster-tide.svg'
   ];

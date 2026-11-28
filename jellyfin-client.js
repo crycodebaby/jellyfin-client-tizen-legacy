@@ -7,8 +7,9 @@
     return base;
   }
 
-  function create(address) {
+  function create(address, options) {
     var base = normalizeAddress(address);
+    var browser = options && options.browser === true;
     var token = null;
     var userId = null;
     var generation = 0;
@@ -18,8 +19,8 @@
     var quickAuthorized = false;
     var rankedActorCache = null;
 
-    function header(currentToken) {
-      return 'MediaBrowser Client="Smairys%20Mediathek", Device="Samsung%20TV", DeviceId="' + encodeURIComponent(deviceId) + '", Version="0.1.0"' +
+    function header(currentToken, sessionDeviceId) {
+      return 'MediaBrowser Client="Smairys%20Mediathek", Device="' + (browser ? 'Webbrowser' : 'Samsung%20TV') + '", DeviceId="' + encodeURIComponent(sessionDeviceId || deviceId) + '", Version="0.1.0"' +
         (currentToken ? ', Token="' + encodeURIComponent(currentToken) + '"' : '');
     }
 
@@ -419,13 +420,14 @@
     }
 
     // A conservative starting profile; actual codec support still requires TV testing.
-    function playbackInfo(itemId, callback, selection) {
+    function playbackInfo(itemId, callback, selection, settings) {
       var revision = generation;
       var timer;
       var active;
       var cancelled = false;
+      var forceHls = settings && settings.forceHls === true;
       var profile = {
-        Name: 'Smairys Tizen', MaxStreamingBitrate: 12000000,
+        Name: browser ? 'Smairys Web' : 'Smairys Tizen', MaxStreamingBitrate: 12000000,
         DirectPlayProfiles: [{ Container: 'mp4', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac' }],
         TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: '2', MinSegments: 1 }],
         ContainerProfiles: [], CodecProfiles: [], SubtitleProfiles: []
@@ -436,6 +438,8 @@
       }
       function requestPlayback(selection, done) {
         var body = { UserId: userId, MaxStreamingBitrate: 12000000, DeviceProfile: profile };
+        if (browser) { body.EnableDirectStream = false; }
+        if (forceHls) { body.EnableDirectPlay = false; body.EnableDirectStream = false; }
         if (selection) {
           body.MediaSourceId = selection.sourceId;
           body.AudioStreamIndex = selection.index;
@@ -465,7 +469,7 @@
         for (i = 0; i < data.MediaSources.length; i += 1) {
           source = data.MediaSources[i];
           if (!source || typeof source.Id !== 'string' || !source.Id || source.RequiresOpening || (requiredSource && source.Id !== requiredSource)) { continue; }
-          if (!requiredSource && source.SupportsDirectPlay === true) {
+          if (!requiredSource && !forceHls && source.SupportsDirectPlay === true) {
             method = 'DirectPlay';
             url = base + '/Videos/' + encodeURIComponent(itemId) + '/stream?static=true&mediaSourceId=' + encodeURIComponent(source.Id) + '&playSessionId=' + encodeURIComponent(data.PlaySessionId) + '&ApiKey=' + encodeURIComponent(token);
             break;
@@ -595,10 +599,10 @@
         body: JSON.stringify({ ItemId: info.itemId, MediaSourceId: info.mediaSourceId, PlaySessionId: info.playSessionId, PlayMethod: info.playMethod, PositionTicks: Math.floor(positionSeconds * 10000000), IsPaused: !!paused, CanSeek: true }) }, callback);
     }
 
-    function logout() {
-      var previousToken = token;
-      var previousHeader = previousToken ? header(previousToken) : null;
-      reset();
+    function logout(savedSession) {
+      var previousToken = savedSession ? savedSession.token : token;
+      var previousHeader = typeof previousToken === 'string' && previousToken ? header(previousToken, savedSession && savedSession.deviceId) : null;
+      if (!savedSession) { reset(); }
       if (previousHeader) {
         root.SMAIRYS_HTTP.request({ method: 'POST', url: base + '/Sessions/Logout', headers: { Authorization: previousHeader }, emptyResponse: true }, function () {});
       }

@@ -63,10 +63,14 @@ test('Login-Start: Passwortanmeldung und erneuter Start mit derselben Sitzung', 
 
 test('Quick Connect: QR enthält nur den Bestätigungscode und TV tauscht sein Geheimnis getrennt ein', async () => {
   const f = await fixture(); const { page, base } = f;
-  let qrRequest, exchanged = false, allowAuthorization = false;
+  let qrRequest, exchanged = false, allowAuthorization = false, polls = 0;
   try {
     await page.route('**/QuickConnect/Initiate', route => route.fulfill({ json: { Code: '123456', Secret: 'tv-secret', Authenticated: false } }));
-    await page.route('**/QuickConnect/Connect?*', route => route.fulfill({ json: { Secret: 'tv-secret', Authenticated: allowAuthorization } }));
+    await page.route('**/QuickConnect/Connect?*', route => {
+      polls += 1;
+      if (polls === 1) return route.fulfill({ status: 503 });
+      return route.fulfill({ json: { Secret: 'tv-secret', Authenticated: allowAuthorization } });
+    });
     await page.route('**/Users/AuthenticateWithQuickConnect', route => {
       assert.equal(allowAuthorization, true);
       assert.deepEqual(route.request().postDataJSON(), { Secret: 'tv-secret' });
@@ -88,21 +92,31 @@ test('Quick Connect: QR enthält nur den Bestätigungscode und TV tauscht sein G
     allowAuthorization = true;
     await page.locator('#login-view').waitFor({ state: 'hidden', timeout: 10000 });
     assert.equal(exchanged, true);
+    assert.equal(polls, 2, 'Ein kurzer Serverfehler wird mit derselben QR-Sitzung überbrückt');
     assert.ok(await page.evaluate(() => localStorage.getItem('smairys.session')));
   } finally { await f.close(); }
 });
 
 test('Fehlender QR-Dienst blockiert die Anmeldung mit Passwort nicht', async () => {
   const f = await fixture(); const { page, base } = f;
+  let initiations = 0, qrCalls = 0;
   try {
-    await page.route('**/QuickConnect/Initiate', route => route.fulfill({ json: { Code: '123456', Secret: 'tv-secret', Authenticated: false } }));
+    await page.route('**/QuickConnect/Initiate', route => { initiations++; return route.fulfill({ json: { Code: '123456', Secret: 'tv-secret', Authenticated: false } }); });
     await page.route('**/QuickConnect/Connect?*', route => route.fulfill({ json: { Secret: 'tv-secret', Authenticated: false } }));
-    await page.route('**/api/tv/quick-connect-qr', route => route.fulfill({ status: 503, json: { error: 'offline' }, headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await page.route('**/api/tv/quick-connect-qr', route => {
+      qrCalls++;
+      assert.equal(route.request().postDataJSON().code, '123456');
+      return route.fulfill({ status: 503, json: { error: 'offline' }, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
     await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'test-token', User: { Id: 'user', Name: 'Robin' } } }));
     await page.goto(base);
     await page.locator('#login-view').waitFor({ state: 'visible' });
     await page.waitForFunction(() => document.getElementById('login-qr-status').textContent.indexOf('nicht verfügbar') !== -1);
-    assert.equal(await page.locator('#login-code').textContent(), '123456');
+    assert.equal(await page.locator('#login-code').textContent(), 'Jellyfin Quick Connect: 123456');
+    await page.locator('#login-qr-retry').click();
+    await page.locator('#login-qr-retry').waitFor({ state: 'visible' });
+    assert.equal(qrCalls, 2);
+    assert.equal(initiations, 1, 'Ein QR-Fehler darf den gültigen Quick-Connect-Code nicht wechseln');
     await page.locator('#login-user').fill('Robin');
     await page.locator('#login-password').fill('test-only');
     await page.locator('#login-submit').click();

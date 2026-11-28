@@ -2,6 +2,22 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.58 · Tizen 9
+
+- Player-Teststand mit 12 Sekunden Nachpuffer, kurzen Ladephasen und einem erneuten Start nach einem Hänger. Auf Wunsch wechselt ein fehlgeschlagener Direktstart zu HLS.
+- Mehrere kurze Sprünge werden gesammelt, während AVPlay einen laufenden Sprung abschließt. Die Zeitleiste zeigt das gewünschte Ziel.
+- Beim Abspielen können bereits geladene Vorschau-Metadaten wiederverwendet werden.
+
+## 0.1.57
+
+- Startkacheln für Klassiker und zuletzt hinzugefügte Filme mit breitflächigen Kinomotiven und deutlicherem TV-Fokus. Größere Schrift für Kacheln, Filmkarten auf Start und die Anmeldung.
+- Connect bietet nach einem Verbindungsfehler einen direkt fokussierten Neuversuch. Der manuelle Jellyfin-Code bleibt bei einem fehlgeschlagenen QR-Abruf gültig.
+
+## 0.1.56
+
+- Gespeicherte Profile lassen sich namentlich abmelden. Die TV-Anmeldung bietet verbleibende Profile direkt zur Auswahl an.
+- Quick Connect überbrückt kurze Verbindungsfehler und zeigt bei QR-Problemen den manuellen Jellyfin-Code, solange er gültig ist.
+
 ## 0.1.55
 
 - Update-Start mit zentraler, fernsehgerecht lesbarer Anzeige, Versionsnummer und drei tatsächlichen Phasen statt nur einem kleinen Statustext. Erledigte Schritte erhalten Häkchen. Keine geschätzten Prozentwerte.

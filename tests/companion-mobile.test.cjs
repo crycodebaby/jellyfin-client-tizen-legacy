@@ -39,7 +39,7 @@ test('Handy kann ohne Zugangsdaten browsen und Wiedergabe anfordern', async () =
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
-test('Login-QR öffnet Smairys und wechselt nach TV-Freigabe automatisch zur Mediathek', async () => {
+test('Eine verlorene Anmeldeantwort auf dem Handy wird über den Freigabestatus abgefangen', async () => {
   const server = createRelay({host:'127.0.0.1',port:0}); await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless:true}); const page = await browser.newPage({viewport:{width:390,height:844}});
@@ -49,9 +49,9 @@ test('Login-QR öffnet Smairys und wechselt nach TV-Freigabe automatisch zur Med
     await page.route('**/api/mobile/login', async route=>{
       assert.equal(route.request().headers().authorization,'Bearer mobile-test');
       assert.deepEqual(route.request().postDataJSON(),{username:'Robin',password:'geheim'});
-      authorized = true; await route.fulfill({json:{ok:true}});
+      authorized = true; await route.abort('connectionreset');
     });
-    await page.route('**/api/mobile/login-status', route=>route.fulfill({json:{ready:++checks > 1}}));
+    await page.route('**/api/mobile/login-status', route=>route.fulfill({json:{ready:++checks > 1, authorized}}));
     await page.route('**/api/mobile/events', route=>route.fulfill({json:route.request().method()==='GET'?{events:[]}:{ok:true}}));
     await page.goto(base+'/#temporary');
     await page.locator('#login').waitFor();
@@ -63,6 +63,42 @@ test('Login-QR öffnet Smairys und wechselt nach TV-Freigabe automatisch zur Med
     assert.equal(await page.locator('#login-password').inputValue(),'');
     assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)),'{}');
     assert.equal(await page.locator('#connection').textContent(),'Verbunden');
+  } finally { await browser.close(); await new Promise(r=>server.close(r)); }
+});
+
+test('Der Connect-Tab pausiert im Hintergrund und prüft dieselbe Sitzung beim Aufwachen sofort', async () => {
+  const server = createRelay({host:'127.0.0.1',port:0}); await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless:true}); const page = await browser.newPage();
+  let polls = 0;
+  try {
+    await page.addInitScript(() => {
+      window.fakeHidden = false;
+      Object.defineProperty(document, 'hidden', {get: () => window.fakeHidden});
+    });
+    await page.route('**/api/claim', route=>route.fulfill({json:{mobileToken:'a'.repeat(43)}}));
+    await page.route('**/api/mobile/events', route=>{
+      if (route.request().method() === 'GET') { polls++; return route.fulfill({json:{events:[]}}); }
+      return route.fulfill({json:{ok:true}});
+    });
+    const firstPoll = page.waitForResponse(response=>response.url().endsWith('/api/mobile/events') && response.request().method()==='GET');
+    await page.goto(base+'/#temporary');
+    await page.locator('#app').waitFor();
+    await firstPoll;
+    await page.evaluate(() => {
+      window.fakeHidden = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const beforeWake = polls;
+    await new Promise(resolve=>setTimeout(resolve,1100));
+    assert.equal(polls,beforeWake);
+    const resumed = page.waitForRequest(request=>request.url().endsWith('/api/mobile/events') && request.method()==='GET',{timeout:700});
+    await page.evaluate(() => {
+      window.fakeHidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.equal((await resumed).headers().authorization,'Bearer '+'a'.repeat(43));
+    assert.equal(await page.locator('#failure').isVisible(),false);
   } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });
 

@@ -3,7 +3,7 @@
 
   // Bridges Samsung's asynchronous AVPlay callbacks to playback.js. A new
   // generation invalidates callbacks from a previous open/seek immediately.
-  function create(avplay) {
+  function create(avplay, options) {
     var generation = 0;
     var handler = null;
     var opened = false;
@@ -11,6 +11,7 @@
     var nextBuffer = 0;
     var seekRevision = 0;
     var lastPosition = 0;
+    var lastDuration = 0;
     var seekPending = false;
     var closePending = false;
     var subtitleListener = null;
@@ -47,8 +48,13 @@
       handler = callback;
       activeBuffer = null;
       lastPosition = 0;
+      lastDuration = 0;
       avplay.open(source);
       opened = true;
+      if (options && options.resumeBufferSeconds && typeof avplay.setBufferingParam === 'function') {
+        try { avplay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', options.resumeBufferSeconds); }
+        catch (ignoreBuffer) { /* AVPlay defaults remain available on unsupported sources. */ }
+      }
       avplay.setListener({
         onbufferingstart: function () {
           if (session !== generation || !handler || activeBuffer !== null) { return; }
@@ -85,7 +91,7 @@
       });
       avplay.setDisplayRect(0, 0, 1920, 1080);
       avplay.prepareAsync(function () {
-        if (session === generation && handler && pending) { pending = false; handler('ready'); }
+        if (session === generation && handler && pending) { pending = false; lastDuration = readTime('getDuration') || 0; handler('ready'); }
       }, function () {
         if (session === generation && handler && pending) { pending = false; handler('error'); }
       });
@@ -121,7 +127,7 @@
 
     function readTime(method) {
       var value;
-      if (!opened || typeof avplay[method] !== 'function') { return null; }
+      if (!opened || seekPending || typeof avplay[method] !== 'function') { return null; }
       try { value = avplay[method](); } catch (ignore) { return null; }
       return typeof value === 'number' && isFinite(value) && value >= 0 ? value / 1000 : null;
     }
@@ -164,7 +170,12 @@
       selectTrack: selectTrack,
       setSubtitleListener: function (callback) { subtitleListener = typeof callback === 'function' ? callback : null; },
       getPosition: function () { var current = readTime('getCurrentTime'); if (current !== null) { lastPosition = current; } return lastPosition; },
-      getDuration: function () { return readTime('getDuration') || 0; }
+      getDuration: function () {
+        if (seekPending) { return lastDuration; }
+        var duration = readTime('getDuration') || 0;
+        if (duration > 0) { lastDuration = duration; }
+        return duration;
+      }
     };
   }
 

@@ -169,7 +169,9 @@ test('Oberfläche, HTTP-Transport und Jellyfin-Client arbeiten mit API-Testantwo
     await page.locator('#profile-button').click();
     await page.locator('#settings-open').click();
     await page.locator('#forget-profile').click();
-    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('smairys.connection'))), { server: base, username: '', password: '' });
+    await page.locator('#profile-removal button').click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('smairys.session')), null);
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('smairys.profiles'))), []);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

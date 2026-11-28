@@ -34,6 +34,20 @@ test('AVPlay-Adapter ist ES5 und prüft die notwendige API', () => {
   assert.throws(() => window.SMAIRYS_AVPLAY.create({}), /avplay-unavailable/);
 });
 
+test('Tizen-Pufferziel wird nach open und vor prepareAsync gesetzt', () => {
+  const {window, fake} = setup();
+  fake.setBufferingParam = (...args) => fake.calls.push(['buffer', ...args]);
+  window.SMAIRYS_AVPLAY.create(fake, {resumeBufferSeconds:12}).prepare('sample', () => {});
+  assert.deepEqual(fake.calls.slice(0, 2), [
+    ['open', 'sample'],
+    ['buffer', 'PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 12]
+  ]);
+  assert.equal(fake.prepares.length, 1);
+  fake.setBufferingParam = () => { throw new Error('unsupported'); };
+  window.SMAIRYS_AVPLAY.create(fake, {resumeBufferSeconds:12}).prepare('sample', () => {});
+  assert.equal(fake.prepares.length, 2, 'Fehlende native Unterstützung blockiert die Wiedergabe nicht');
+});
+
 test('Stop während einer Suche schließt AVPlay erst nach dem Suchrückruf', () => {
   const {fake, controller} = setup();
   controller.load('test'); fake.prepares[0].ok();
