@@ -1,6 +1,6 @@
 # Player-Testzweig für Tizen 9
 
-`tizen-9` baut auf dem Laufzeitstand 0.1.57 auf und bleibt ES5-kompatibel. Der Build 0.1.58 ist für den 75-Zoll-Neo-QLED mit Tizen 9.0 vorgesehen. Bei einer Installation werden vorhandene Profile über dieselbe App-ID weiterverwendet.
+`tizen-9` baut auf dem Laufzeitstand 0.1.57 auf und bleibt ES5-kompatibel. Build 0.1.58 wurde auf dem 75-Zoll-Neo-QLED mit Tizen 9.0 installiert und gestartet. Die Version wurde aus dessen App-Liste zurückgelesen. Beide XML-Signaturen und alle 33 Laufzeitdateien wurden lokal geprüft. Die Projektsuite bestand mit 203 Tests ohne Auslassungen.
 
 - AVPlay erhält nach dem Öffnen der Quelle nach Möglichkeit ein Nachpufferziel von 12 Sekunden. Das Startpufferziel bleibt auf dem Standard des Geräts. Die Auswirkung auf Videostart, Nachladen und Spulzeit muss auf Hardware gemessen werden.
 - Nach 18 Sekunden Vorbereitung oder 25 Sekunden Nachpuffern bietet der Player einen neuen Start an. Nach einem Direktwiedergabefehler kann der Benutzer eine HLS-Quelle anfragen. Die alternative Quelle wird nur bei Bedarf angefordert. Der Fortschritt bleibt auf der bestätigten Position.
