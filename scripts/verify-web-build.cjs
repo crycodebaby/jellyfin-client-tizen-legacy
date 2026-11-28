@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
 const { pairedDefaults } = require('./update-pairing.cjs');
+const { measuredDefaults } = require('./playback-probe.cjs');
 const build = path.join(root, '.build');
 const runtime = path.join(build, 'runtime');
 const result = path.join(runtime, '.buildResult');
@@ -36,8 +37,11 @@ if (JSON.stringify(expected) !== JSON.stringify(actual)) {
 for (const file of expected) {
   const digest = (content) => crypto.createHash('sha256').update(content).digest('hex');
   const source = fs.readFileSync(path.join(root, file));
-  const expectedContent = file === 'device-defaults.js' && process.env.SMAIRYS_UPDATE_PAIRING
+  let expectedContent = file === 'device-defaults.js' && process.env.SMAIRYS_UPDATE_PAIRING
     ? pairedDefaults(source.toString('utf8'), process.env.SMAIRYS_UPDATE_PAIRING) : source;
+  if (file === 'device-defaults.js' && process.env.SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG) {
+    expectedContent = measuredDefaults(expectedContent.toString('utf8'), process.env.SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG);
+  }
   if (digest(expectedContent) !== digest(fs.readFileSync(path.join(result, file)))) {
     throw new Error(`Build-Datei unterscheidet sich vom Quellstand: ${file}`);
   }

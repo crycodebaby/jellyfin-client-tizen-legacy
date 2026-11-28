@@ -25,6 +25,12 @@ Für aktuelle Funktionen gilt der [Projektkontext](PROJECT_CONTEXT.md). Änderun
 
 Frühere Geräteprüfungen bestätigten unter anderem Anmeldung, Wiedergabe mit Bild und Ton, grundlegende Sprünge, deutsche Tonspur bei einem Film, Sammlungen, Merkliste, QR-Kopplung und die Wiederaufnahme einer Connect-Verbindung im selben Handy-Tab. Die Einzelprüfungen belegen keine allgemeine Freigabe für andere Medien, Fernseher oder Netzwerkkonstellationen.
 
+## Wiedergabediagnose auf Tizen 9
+
+Der private Diagnosebuild wird mit `SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG` gebaut. Die Variable verweist auf eine lokale JSON-Datei mit `bind` (PC-Adresse), `peer` (TV-Adresse), `port` und `token` (32 zufällige Bytes als Hex). Dieselbe Datei wird beim lokalen Start von `node scripts/playback-probe.cjs <Datei>` übergeben. Konfiguration, signiertes Diagnosepaket und `.build/playback-measurements.jsonl` bleiben lokal.
+
+Für den Vergleich zunächst denselben Film normal starten und dann über **HLS-Test**. Möglichst an derselben Filmstelle gleich lange laufen lassen und denselben Sprung ausführen. `source` zeigt die von Jellyfin gelieferte Wiedergabeart. `clock` misst von der Auswahl bis zum ersten AVPlay-Zeitsignal nach Beginn oder Fortsetzen. Dieser Wert dient als Näherung für die wahrgenommene Startzeit. Puffer- und Sprungvorgänge werden getrennt protokolliert. Nach dem Vergleich kann der lokale Messprozess beendet werden.
+
 ## Isolierte CLI und Web-Build
 
 Voraussetzungen für den hier geprüften Windows-Weg sind Node.js, 7-Zip und ein vorhandenes JDK mit `bin\java.exe`. Die CLI stammt aus dem offiziellen [Tizen-Studio-6.0-Archiv](https://download.tizen.org/sdk/Installer/tizen-studio_6.0/). Das Vorbereitungsskript verifiziert Windows-Signatur und SHA-256 des geprüften Installers. Die vorhandene Studio-Installation bleibt getrennt. Projekt-, CLI- und JDK-Pfade dürfen bei diesem Batch-Weg keine Leerzeichen oder Shell-Sonderzeichen enthalten.

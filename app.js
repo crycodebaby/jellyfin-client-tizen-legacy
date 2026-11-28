@@ -126,6 +126,7 @@
   var playerHideTimer = null;
   var playerTimelineTimer = null;
   var playerStarted = false;
+  var playerMeasurement = null;
   var playerPosition = 0;
   var playerResumePending = false;
   var playerResumeTarget = 0;
@@ -2804,6 +2805,7 @@
     if (!item || isConnected()) { return; }
     document.querySelector('.detail-cast').style.display = 'none';
     document.getElementById('play-button').style.display = 'none';
+    document.getElementById('detail-test-hls').style.display = 'none';
     returnFocus = focused;
     activeItem = index;
     modal = 'detail';
@@ -2955,6 +2957,7 @@
     setDetailImages(item.imageUrl || '', item.backdropUrl || '');
     document.getElementById('detail-footnote').textContent = '';
     document.getElementById('play-button').style.display = 'inline-block';
+    document.getElementById('detail-test-hls').style.display = window.SMAIRYS_MEASUREMENT && window.SMAIRYS_MEASUREMENT.enabled ? 'inline-block' : 'none';
     document.getElementById('detail-clips').style.display = 'inline-block';
     detailFavorite = false; castItems = []; castStart = 0;
     document.getElementById('save-button').style.display = 'inline-block';
@@ -3475,8 +3478,23 @@
     if (controller) { controller.dispose(); }
   }
 
+  function finishPlayerMeasurement(outcome) {
+    if (!playerMeasurement) { return; }
+    ['details', 'source', 'start', 'clock', 'buffer', 'seek'].forEach(function (phase) {
+      playerMeasurement.end(phase, outcome);
+    });
+    playerMeasurement = null;
+  }
+
+  function measurementOutcome(error) {
+    if (!error) { return 'unavailable'; }
+    if (error.type === 'open') { return 'network'; }
+    return ['timeout', 'network', 'unauthorized', 'parse', 'http'].indexOf(error.type) >= 0 ? error.type : 'unavailable';
+  }
+
   function offerPlayerRetry(text, allowAlternate) {
     var resume = playerResumePending ? playerResumeTarget : (playerStarted ? playerPosition : null);
+    finishPlayerMeasurement('unavailable');
     clearPlayerLoadDeadline();
     playerNextSeek = null; playerSeekTarget = null;
     playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: !!(allowAlternate && playerInfo && playerInfo.playMethod === 'DirectPlay') };
@@ -3501,10 +3519,12 @@
       playerLoadDeadline = null;
       if (version !== playerRevision || modal !== 'player' || !playerController || playerController.getState() !== state) { return; }
       if (state === 'seeking') {
+        if (playerMeasurement) { playerMeasurement.end('seek', 'timeout'); }
         document.getElementById('player-status').textContent = 'Sprung dauert länger. Mit Zurück beenden.';
         playerControls();
         return;
       }
+      finishPlayerMeasurement('timeout');
       disposePlayerController();
       offerPlayerRetry(state === 'preparing' ? 'Video startet nicht.' : 'Video lädt zu lange nach.', true);
     }, state === 'buffering' ? 25000 : 18000);
@@ -3514,6 +3534,7 @@
     var returnToTrailer = playerIsTrailer;
     var returnToClips = playerIsClip;
     playerRevision += 1;
+    finishPlayerMeasurement('abort');
     clearPlayerLoadDeadline(); playerRetry = null;
     playerSeekTarget = null; playerNextSeek = null;
     if (playerTimelineTimer !== null) { window.clearInterval(playerTimelineTimer); playerTimelineTimer = null; }
@@ -3538,6 +3559,8 @@
 
   function startPlayer(asTrailer, recovery) {
     var version;
+    var measure;
+    var useCache;
     var targetId = asTrailer === true ? trailerId : activeMovieId;
     var cached = detailPlaybackItem;
     var api = window.webapis && window.webapis.avplay;
@@ -3554,6 +3577,9 @@
     modal = 'player';
     playerIsTrailer = asTrailer === true;
     playerIsClip = false;
+    useCache = cached && cached.id === targetId;
+    measure = playerMeasurement = !playerIsTrailer && window.SMAIRYS_MEASUREMENT ? window.SMAIRYS_MEASUREMENT.start(!!(recovery && recovery.forceHls)) : null;
+    if (measure) { measure.begin('clock'); }
     if (recovery && recovery.position !== null) { playerResumeTarget = recovery.position; playerResumePending = recovery.position > 0; }
     document.getElementById('player-title').textContent = playerIsTrailer ? 'Trailer · ' + title : title;
     document.getElementById('player-status').textContent = 'Filmdaten werden geladen …';
@@ -3564,20 +3590,29 @@
     function startWithDetail(detailError, detail) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
+      if (measure) { measure.end('details', detailError || !detail ? measurementOutcome(detailError) : (useCache ? 'cached' : 'ok')); }
       if (detailError && detailError.type === 'unauthorized') { sessionExpired(); return; }
       if (detailError || !detail) { offerPlayerRetry('Filmdaten konnten nicht geladen werden.', false); return; }
       playerResumeTarget = playerIsTrailer ? 0 : (recovery && recovery.position !== null ? recovery.position : detail.resumeSeconds);
       playerResumePending = playerResumeTarget > 0;
       document.getElementById('player-status').textContent = 'Videoquelle wird geladen …';
+      if (measure) { measure.begin('source'); }
       playerRequest = jellyfin.playbackInfo(targetId, function (error, info) {
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
+      if (measure) { measure.end('source', error || !info ? measurementOutcome(error) : (info.playMethod === 'DirectPlay' ? 'direct' : 'hls')); }
       if (error && error.type === 'unauthorized') { sessionExpired(); return; }
       if (error || !info) { offerPlayerRetry(playbackSourceMessage(error), false); return; }
       playerInfo = info;
       playerReportsSuppressed = playerIsTrailer;
       try {
-        playerAdapter = window.SMAIRYS_AVPLAY.create(api, { resumeBufferSeconds: 12 });
+        if (measure) { measure.begin('start'); }
+        playerAdapter = window.SMAIRYS_AVPLAY.create(api, {
+          resumeBufferSeconds: 12,
+          onTime: function () {
+            if (measure && playerStarted && version === playerRevision && modal === 'player') { measure.end('clock', 'ok'); }
+          }
+        });
         playerAdapter.setSubtitleListener(function (duration, text) {
           var milliseconds;
           if (version !== playerRevision || modal !== 'player' || !subtitleEnabled || subtitleCues) { return; }
@@ -3591,6 +3626,13 @@
         playerController.subscribe(function (event) {
           if (version !== playerRevision || modal !== 'player' || !playerController) { return; }
           clearPlayerLoadDeadline();
+          if (measure && event.state !== 'error' && event.state !== 'stopped') {
+            if (event.state === 'playing') { measure.end('start', 'ok'); }
+            if (event.previous === 'buffering') { measure.end('buffer', 'ok'); }
+            if (event.previous === 'seeking') { measure.end('seek', 'ok'); }
+            if (event.state === 'buffering') { measure.begin('buffer'); }
+            if (event.state === 'seeking') { measure.begin('seek'); }
+          }
           if (event.state === 'playing') {
             if (playerResumePending) {
               if (!playerResumeSeekStarted) {
@@ -3641,7 +3683,7 @@
       }, null, { forceHls: !!(recovery && recovery.forceHls), retryTransient: true });
     }
     if (playerIsTrailer) { startWithDetail(null, { resumeSeconds: 0 }); }
-    else if (cached && cached.id === targetId) { startWithDetail(null, cached); }
+    else if (useCache) { startWithDetail(null, cached); }
     else { playerRequest = jellyfin.movieDetails(targetId, startWithDetail); }
   }
 
@@ -3817,6 +3859,9 @@
     }
     else if (action === 'actor-back') { if (seriesContext) { backSeries(); } else { backToPeople(); } }
     else if (action === 'play-movie') { startPlayer(); }
+    else if (action === 'play-hls-test' && modal === 'detail' && window.SMAIRYS_MEASUREMENT && window.SMAIRYS_MEASUREMENT.enabled) {
+      startPlayer(false, { forceHls: true, position: null });
+    }
     else if (action === 'clips-open') { openClipList(); }
     else if (action === 'clips-close') { closeClipList(); }
     else if (action === 'clip-play') { playPersonalClip(element.getAttribute('data-clip-id')); }

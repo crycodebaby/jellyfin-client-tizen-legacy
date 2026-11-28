@@ -78,7 +78,10 @@
           if (session === generation && handler) { handler('ended'); }
         },
         oncurrentplaytime: function (milliseconds) {
-          if (session === generation && typeof milliseconds === 'number' && isFinite(milliseconds) && milliseconds >= 0) { lastPosition = milliseconds / 1000; }
+          if (session === generation && typeof milliseconds === 'number' && isFinite(milliseconds) && milliseconds >= 0) {
+            lastPosition = milliseconds / 1000;
+            if (options && typeof options.onTime === 'function') { options.onTime(); }
+          }
         },
         onsubtitlechange: function (duration, text, data3, data4) {
           if (session === generation && handler && subtitleListener && (data3 === '0' || data3 === 0) && typeof text === 'string') {

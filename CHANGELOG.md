@@ -2,6 +2,11 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.60 · Tizen 9
+
+- Der für die Diagnose konfigurierte Testbuild bietet in der Filmvorschau einen HLS-Test. Der normale Wiedergabepfad steht für den Vergleich zur Verfügung.
+- Der Testbuild misst den Abruf der Filmdaten und Videoquelle, den Playerstart, das erste AVPlay-Zeitsignal und die Dauer von Puffer- und Sprungvorgängen. Die Messung erfasst weder Filmtitel noch Jellyfin-Zugangsdaten.
+
 ## 0.1.59 · Tizen 9
 
 - Die Quellenabfrage wird nach einem kurzen Netzfehler einmal wiederholt. Zeitüberschreitung, unterbrochene Verbindung, Zugriffsfehler und ungeeignete Videoquelle werden unterschieden.
