@@ -259,11 +259,30 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     await page.route('**/Users/user/Items/person-11', (route) => route.fulfill({ json: people[10] }));
     await page.route('**/Users/user/FavoriteItems/movie-1', (route) => { favorite = route.request().method() === 'POST'; return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ IsFavorite: favorite }) }); });
     await page.route('**/Persons?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: [{ Id: 'person-1', Name: 'Alex Beispiel', ImageTags: { Primary: 'portrait' } }], StartIndex: 0, TotalRecordCount: 1 }) }));
-    await page.route('**/Items?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: [movie], StartIndex: 0, TotalRecordCount: 1 }) }));
+    await page.route('**/Items?*', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const items = params.get('isFavorite') === 'true' && (!favorite || params.get('isPlayed') === 'true') ? [] : [movie];
+      return route.fulfill({ json: { Items: items, StartIndex: 0, TotalRecordCount: items.length } });
+    });
     await page.goto(base + '/?preview=1');
     await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
     await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
     await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test'); await page.locator('#auth-password').fill('test-password'); await page.locator('#auth-submit').click();
+    await page.locator('[data-page="merkliste"]').click();
+    const emptyWatchlist = page.locator('#empty-state');
+    await page.getByText('Deine Merkliste ist leer.', { exact: false }).waitFor();
+    const watchlistTitle = await page.getByRole('heading', { name: 'Merkliste' }).boundingBox();
+    const emptyBounds = await emptyWatchlist.boundingBox();
+    assert.ok(emptyBounds.y >= watchlistTitle.y + watchlistTitle.height && emptyBounds.y + emptyBounds.height < 540,
+      'Der Leerzustand liegt vollständig in der oberen Bildschirmhälfte');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'favorites-filter');
+    await page.keyboard.press('Enter');
+    await page.getByText('Keine ungesehenen Filme auf deiner Merkliste.', { exact: true }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.getByText('Keine gesehenen Filme auf deiner Merkliste.', { exact: true }).waitFor();
+    await page.keyboard.press('Enter');
+    await page.getByText('Deine Merkliste ist leer.', { exact: false }).waitFor();
     await page.locator('[data-page="filme"]').click();
     await page.waitForSelector('[data-movie-id="movie-1"]');
     await page.locator('[data-movie-id="movie-1"]').click();

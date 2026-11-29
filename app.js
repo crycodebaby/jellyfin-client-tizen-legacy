@@ -1167,6 +1167,10 @@
       renderMovies(false, direction);
       empty.style.display = movieItems.length ? 'none' : 'block';
       empty.textContent = page === 'klassiker' ? 'Keine Filme bis 2007 gefunden.' : 'Keine Filme gefunden.';
+      if (page === 'merkliste') {
+        empty.textContent = favoriteFilter === 'all' ? 'Deine Merkliste ist leer. Wähle in einer Filmvorschau „Merken“.' :
+          (favoriteFilter === 'played' ? 'Keine gesehenen Filme auf deiner Merkliste.' : 'Keine ungesehenen Filme auf deiner Merkliste.');
+      }
       cards = activeCards();
       if (focused === retry && !modal) { focusElement(cards[0] || (page === 'klassiker' ? classicsBack : document.getElementById('discover-search'))); }
       else if (page === 'klassiker' && start === 0 && focused === classicsBack && !modal && cards.length) { focusElement(cards[0]); }
@@ -1960,6 +1964,7 @@
     document.getElementById('page-description').textContent = page === 'filme' ? '' : data.description;
     document.getElementById('section-title').textContent = page === 'filme' ? '' : data.heading;
     sectionView.className = isConnected() && isMoviePage() ? 'section-view is-movies' + (page === 'merkliste' || page === 'filme' || (page === 'sammlungen' && collectionId) ? ' has-filter' : '') : (page === 'filme' ? 'section-view is-discover' : 'section-view');
+    if (page === 'merkliste') { sectionView.className += ' is-watchlist'; }
     if (page === 'sammlungen' && collectionId) { sectionView.className += ' is-collection-page'; }
     if (discover && isConnected()) { sectionView.className += ' is-discovery-browse'; }
     if (page === 'klassiker') { sectionView.className += ' is-classics'; }
@@ -1976,7 +1981,7 @@
     document.getElementById('person-filmography').hidden = !personPage;
     if (personPage) { sectionView.className += ' is-person-page'; }
     document.getElementById('favorites-filter').style.display = isConnected() && (page === 'merkliste' || page === 'filme') ? 'inline-block' : 'none';
-    renderFilterValue('favorites-filter', discover ? discoverChoiceLabel('favorites-filter', discoverStatus) : (favoriteFilter === 'unplayed' ? 'Nicht als gesehen markiert' : (favoriteFilter === 'played' ? 'Gesehen' : 'Alle Filme')), 'Status', discoverStatus !== 'all');
+    renderFilterValue('favorites-filter', discover ? discoverChoiceLabel('favorites-filter', discoverStatus) : (favoriteFilter === 'unplayed' ? 'Ungesehen' : (favoriteFilter === 'played' ? 'Gesehen' : 'Alle Filme')), 'Status', discover ? discoverStatus !== 'all' : favoriteFilter !== 'all');
     renderGenreFilter();
     document.getElementById('sort-filter').style.display = isConnected() && page === 'filme' ? 'inline-block' : 'none';
     renderFilterValue('sort-filter', discoverChoiceLabel('sort-filter', discoverSort), 'Sortierung', discoverSort !== 'title');
