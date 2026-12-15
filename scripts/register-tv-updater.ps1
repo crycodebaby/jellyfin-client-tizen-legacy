@@ -22,25 +22,14 @@ $taskOptions = @{
   RestartCount = 5
   RestartInterval = (New-TimeSpan -Minutes 1)
   ExecutionTimeLimit = [TimeSpan]::Zero
+  StartWhenAvailable = $true
   AllowStartIfOnBatteries = $true
   DontStopIfGoingOnBatteries = $true
 }
 $options = New-ScheduledTaskSettingsSet @taskOptions
 if ($RunBeforeLogon) {
-  $credential = Get-Credential -UserName $user -Message 'Windows-Kennwort des Benutzers mit Zugriff auf Apps2Samsung eingeben.'
-  if (-not $credential) { throw 'Einrichtung abgebrochen.' }
-  $startupOptions = @{
-    TaskName = $name
-    Action = $action
-    Trigger = (New-ScheduledTaskTrigger -AtStartup)
-    Settings = $options
-    User = $credential.UserName
-    Password = $credential.GetNetworkCredential().Password
-    RunLevel = 'Limited'
-    Force = $true
-  }
-  try { Register-ScheduledTask @startupOptions | Out-Null }
-  finally { $startupOptions.Remove('Password') }
+  . (Join-Path $PSScriptRoot 'register-startup-task.ps1')
+  Register-SmairysStartupTask -Name $name -Action $action -Settings $options -User $user
 } else {
   Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $options -Force | Out-Null
 }

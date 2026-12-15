@@ -13,7 +13,11 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
   const requests = [];
   const actorName = 'Alex Star von der langen Schauspielerfamilie';
   let failBrowse = false;
+  let emptyFavorites = true;
   let finishBrowse;
+  let finishRetry;
+  let holdRetry = false;
+  const retryResponse = new Promise(resolve => { finishRetry = resolve; });
   const browseFailure = new Promise(resolve => { finishBrowse = resolve; });
   try {
     await page.clock.install({ time: new Date(2026, 0, 1, 23, 30, 0) });
@@ -33,7 +37,12 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
         await browseFailure;
         return route.fulfill({ status: 500 });
       }
-      const items = latest ? Array.from({ length: 5 }, (_, i) => ({ Id: `latest${i}`, Name: `Film ${i}` })) : (favorite || discover ? [{ Id: 'm1', Name: 'Ein Film', UserData: { PlayedPercentage: 35 } }] : []);
+      if (discover && holdRetry) { holdRetry = false; await retryResponse; }
+      const items = favorite && emptyFavorites ? [] : latest ? Array.from({ length: 5 }, (_, i) => ({ Id: `latest${i}`, Name: `Film ${i}` })) : (favorite || discover ? [{ Id: 'm1', Name: 'Ein Film', UserData: { PlayedPercentage: 35 } }] : []);
+      if (favorite && !emptyFavorites && q.get('isPlayed') !== 'false' && q.get('enableUserData') === 'true') {
+        items.push({ Id: 'saved-seen', Name: 'Gesehener Favorit', ProductionYear: 2011,
+          RunTimeTicks: 1000000000, UserData: { Played: true, PlaybackPositionTicks: 250000000 } });
+      }
       if (discover && !q.has('isPlayed')) {
         items.push(
           { Id: 'seen', Name: 'Gesehener Film', ProductionYear: 2011, UserData: { Played: true, PlayedPercentage: 100 } },
@@ -46,8 +55,19 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.goto(base + '/?preview=1');
     await page.locator('#profile-button').click(); await page.locator('#settings-open').click(); await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
     await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test'); await page.locator('#auth-password').fill('password'); await page.locator('#auth-submit').click();
-    await page.locator('[data-page="start"]').click(); await page.locator('#home-latest [data-movie-id="latest0"]').waitFor({ state: 'attached' });
+    emptyFavorites = true;
+    await page.locator('[data-page="merkliste"]').click();
+    await page.locator('#watchlist-browse').waitFor({ state: 'visible' });
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'watchlist-browse');
+    assert.equal(await page.locator(':focus').textContent(), 'Filme entdecken');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
+    assert.equal(await page.locator('[data-page="filme"]').getAttribute('aria-current'), 'page');
+    emptyFavorites = false;
+    await page.locator('[data-page="start"]').click();
     await page.locator('#home-shortcut-latest').click();
+    await page.locator('#home-latest [data-movie-id="latest0"]').waitFor();
     assert.ok(requests.some(r => r.sort === 'DateCreated' && r.start === '0'));
     await page.locator('#home-latest [data-movie-id="latest0"]').click();
     await page.waitForFunction(() => document.getElementById('detail-metadata').textContent === '2020 · 2 Std. · Endet um 01:30 Uhr · Action · Drama');
@@ -61,24 +81,60 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.keyboard.press('Escape');
     await page.locator('[data-page="merkliste"]').click();
     await page.locator('#section-cards [data-movie-id="m1"]').waitFor();
-    await page.keyboard.press('ArrowRight');
+    const watchedFavorite = page.locator('[data-movie-id="saved-seen"]');
+    const watchedMarker = watchedFavorite.locator('.watchlist-watched');
+    await watchedMarker.waitFor();
+    assert.equal(await watchedMarker.textContent(), '');
+    assert.equal(await watchedFavorite.getAttribute('aria-label'), 'Gesehener Favorit, gesehen');
+    assert.equal(await page.locator('[data-movie-id="m1"] .watchlist-watched').count(), 0);
+    const art = await watchedFavorite.locator('.poster').boundingBox();
+    const marker = await watchedMarker.boundingBox();
+    const progress = await watchedFavorite.locator('.card-progress').boundingBox();
+    assert.ok(marker.y >= art.y + art.height && marker.x > progress.x + progress.width);
+    await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'favorites-filter');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.getElementById('favorites-filter').textContent === 'Nicht als gesehen markiert');
+    await page.waitForFunction(() => document.getElementById('favorites-filter').textContent === 'Ungesehen');
     await page.waitForTimeout(100);
     assert.ok(requests.some(r => r.favorite === 'true' && r.played === 'false'));
+    assert.equal(await page.locator('[data-movie-id="saved-seen"]').count(), 0);
+    await page.locator('#profile-button').click();
+    await page.locator('#auth-logout').click();
+    await page.locator('#profile-button').click();
+    await page.locator('#auth-open').click();
+    await page.locator('#auth-password').fill('password');
     failBrowse = true;
-    await page.locator('[data-page="filme"]').click();
-    await page.keyboard.press('ArrowRight');
+    await page.locator('#auth-submit').click();
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-page') === 'filme');
+    await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'discover-search');
     finishBrowse();
     await page.locator('#movie-retry').waitFor();
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('data-page'), 'filme');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'movie-retry');
+    holdRetry = true;
     await page.keyboard.press('Enter');
+    const retry = page.getByRole('button', { name: 'Lädt …' });
+    assert.equal(await retry.getAttribute('aria-busy'), 'true');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'movie-retry');
+    assert.deepEqual(await retry.evaluate(button => {
+      const app = document.getElementById('app');
+      const original = app.className;
+      const symbol = button.querySelector('svg');
+      try {
+        return ['full', 'reduced', 'off'].map(mode => {
+          app.className = original.replace(/\bmotion-(full|reduced|off)\b/, 'motion-' + mode);
+          return getComputedStyle(symbol).animationName;
+        });
+      } finally { app.className = original; }
+    }), ['smairys-orbit', 'none', 'none']);
+    finishRetry();
     await page.locator('#section-cards [data-movie-id="m1"]').waitFor();
+    assert.equal(await page.locator('#movie-retry').getAttribute('aria-busy'), null);
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'm1');
     assert.equal(await page.locator('#movie-retry').isVisible(), false);
     await page.locator('[data-movie-id="seen"]').focus();
@@ -178,7 +234,8 @@ test('Neue Filme und Gesehenfilter nutzen Jellyfin und sind per Fernbedienung er
     await page.locator('#section-cards [data-movie-id="m1"]').waitFor();
     assert.ok(requests.some(r => r.order === 'Ascending' && r.sort === 'ProductionYear,SortName' &&
       r.years.split(',').at(0) === '1880' && r.years.split(',').at(-1) === '2099' && r.actor === null && r.genre === null));
-  } finally { finishBrowse(); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+
+  } finally { finishBrowse(); finishRetry(); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
 test('Genre-Raster behält beim Laden den Fokus und stellt ihn nach einer Wiederholung wieder her', async () => {

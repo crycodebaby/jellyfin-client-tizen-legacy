@@ -486,6 +486,7 @@ test('Personensuche, Darstellerfilme und Favoriten verwenden begrenzte Seiten', 
   assert.equal(result.data.items[0].id, 'film');
   client.favorites(0, 5, (error, data) => { result = { error, data }; });
   assert.match(requests[3].options.url, /isFavorite=true/);
+  assert.equal(new URL(requests[3].options.url).searchParams.get('enableUserData'), 'true');
   requests[3].callback(null, { StartIndex: 0, TotalRecordCount: 0, Items: [] });
   assert.equal(result.data.total, 0);
   client.setFavorite('film', true, (error, data) => { result = { error, data }; });

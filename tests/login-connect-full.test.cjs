@@ -68,7 +68,7 @@ test('Ein QR-Scan meldet den TV an und öffnet anschließend Smairys Connect', a
     await phone.locator('#login-user').fill('Robin');
     await phone.locator('#login-password').fill('wrong');
     await phone.locator('#login-submit').click();
-    await phone.getByText('Anmeldung fehlgeschlagen. Bitte erneut versuchen.').waitFor();
+    await phone.getByText('Anmeldung fehlgeschlagen. Prüfe deine Zugangsdaten.').waitFor();
     assert.equal(await phone.locator('#login-password').inputValue(), '');
     assert.equal(await phone.locator('#app').isVisible(),false);
     assert.equal(exchanges,0);

@@ -19,6 +19,11 @@
     }
     function validId(value) { return typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value); }
     function respond(payload) { if (active) { send('/api/tv/events', payload, function () {}); } }
+    function publicImage(item) {
+      var url = item.imageUrl;
+      if (typeof url === 'string' && typeof options.mediaBase === 'string' && url.indexOf(options.mediaBase.replace(/\/+$/, '') + '/Items/' + encodeURIComponent(item.id) + '/Images/Primary?') === 0 && !/(?:api_?key|token)=/i.test(url)) { return url; }
+      return '';
+    }
     function record(items, kind) {
       var out = [], i, item, id, title;
       for (i = 0; i < items.length && i < 20; i += 1) {
@@ -26,16 +31,63 @@
         if (!validId(id) || typeof title !== 'string' || !title || title.length > 200 || /[\x00-\x1f]/.test(title)) { continue; }
         if (kind === 'movie' && !allowed[id]) { if (allowedOrder.length >= 500) { delete allowed[allowedOrder.shift()]; } allowed[id] = true; allowedOrder.push(id); }
         var row = { id: id, title: title, kind: kind };
-        if (typeof item.imageUrl === 'string' && typeof options.mediaBase === 'string' && item.imageUrl.indexOf(options.mediaBase.replace(/\/+$/, '') + '/Items/' + encodeURIComponent(id) + '/Images/Primary?') === 0 && !/(?:api_?key|token)=/i.test(item.imageUrl)) { row.imageUrl = item.imageUrl; }
+        var url = publicImage(item);
+        if (url) { row.imageUrl = url; }
         out.push(row);
       }
       return out;
+    }
+    function cleanText(value, limit) {
+      return typeof value === 'string' ? value.replace(/[\x00-\x1f]/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, limit) : '';
     }
     function handleEvent(event) {
       var start, limit, cb, h, kind, generation = revision, completed = false;
       if (!event || !validId(event.id) || !active) { return; }
       start = typeof event.start === 'number' && event.start >= 0 && event.start <= 10000 && event.start % 1 === 0 ? event.start : 0;
       limit = typeof event.limit === 'number' && event.limit >= 1 && event.limit <= 20 && event.limit % 1 === 0 ? event.limit : 20;
+      if (event.type === 'favorite') {
+        if (!validId(event.itemId) || !allowed[event.itemId] || typeof event.favorite !== 'boolean' || typeof client.setFavorite !== 'function') {
+          respond({type:'favorite-result', id:event.id, favorite:null}); return;
+        }
+        h = client.setFavorite(event.itemId, event.favorite, function (error, result) {
+          completed = true; forget(h);
+          if (!active || generation !== revision) { return; }
+          respond({type:'favorite-result', id:event.id, favorite:!error && result && typeof result.isFavorite === 'boolean' ? result.isFavorite : null});
+        });
+        if (!completed && h && typeof h.abort === 'function') { requests.push(h); }
+        return;
+      }
+      if (event.type === 'detail') {
+        if (!validId(event.itemId) || !allowed[event.itemId] || typeof client.movieDetails !== 'function') {
+          respond({type:'detail-result', id:event.id, detail:null}); return;
+        }
+        h = client.movieDetails(event.itemId, function (error, movie) {
+          completed = true; forget(h);
+          if (!active || generation !== revision) { return; }
+          var detail = null, people, i, actor, person, url;
+          if (!error && movie && movie.id === event.itemId) {
+            people = [];
+            for (i = 0; i < movie.people.length && people.length < 12; i += 1) {
+              actor = movie.people[i];
+              person = {id:actor.id, name:cleanText(actor.name, 100), role:cleanText(actor.role, 100)};
+              if (!person.name || !validId(person.id)) { continue; }
+              url = publicImage(actor);
+              if (url && url.length <= 250) { person.imageUrl = url; }
+              people.push(person);
+            }
+            detail = {
+              description:cleanText(movie.description, 1500),
+              year:movie.year >= 1880 && movie.year <= 9999 && movie.year % 1 === 0 ? movie.year : null,
+              minutes:movie.durationSeconds > 0 && movie.durationSeconds <= 86400 ? Math.round(movie.durationSeconds / 60) : 0,
+              favorite:movie.isFavorite === true,
+              people:people
+            };
+          }
+          respond({type:'detail-result', id:event.id, detail:detail});
+        });
+        if (!completed && h && typeof h.abort === 'function') { requests.push(h); }
+        return;
+      }
       if (event.type === 'play') {
         if (!validId(event.itemId) || !allowed[event.itemId] || typeof options.onPlay !== 'function') { respond({ type:'play-result', id:event.id, ok:false }); return; }
         try { options.onPlay(event.itemId, function (ok) { if (generation === revision) { respond({ type:'play-result', id:event.id, ok:ok === true }); } }); }
@@ -66,20 +118,22 @@
       var generation = revision;
       if (!active) { return; }
       poll = transport.request({ url:base + '/api/tv/events', headers:{ Authorization:'Bearer ' + token } }, function (error, data) {
-        var i;
-        poll = null;
+        var i, recovering = pollFailures > 0;
         if (!active || revision !== generation) { return; }
+        poll = null;
         if (error || !data || !Array.isArray(data.events)) {
-          // A brief WLAN interruption should not immediately destroy an otherwise valid pairing.
-          if (error && (error.type === 'network' || error.type === 'timeout' || (error.type === 'http' && (error.status === 502 || error.status === 503 || error.status === 504))) && pollFailures < 3) {
-            pollFailures += 1; timer = root.setTimeout(next, 700 * Math.pow(2, pollFailures - 1)); return;
+          // Let the relay decide whether a pairing survived a transport failure.
+          if (error && (error.type === 'network' || error.type === 'timeout' || (error.type === 'http' && (error.status === 502 || error.status === 503 || error.status === 504))) ) {
+            if (paired && !pollFailures && typeof options.onRetry === 'function') { options.onRetry(); }
+            pollFailures = Math.min(pollFailures + 1, 4);
+            timer = root.setTimeout(next, 700 * Math.pow(2, pollFailures - 1)); return;
           }
-          if (typeof options.onError === 'function') { options.onError(); } close(); return;
+          if (typeof options.onError === 'function') { options.onError(error || {type:'invalid'}); } close(); return;
         }
         pollFailures = 0;
         if (data.paired === true) {
           var name = typeof data.deviceName === 'string' && data.deviceName.length <= 40 && !/[\x00-\x1f]/.test(data.deviceName) && data.deviceName.replace(/\s/g, '') ? data.deviceName : 'Handy';
-          if (!paired || name !== deviceName) { paired = true; deviceName = name; if (typeof options.onConnected === 'function') { options.onConnected(name); } }
+          if (!paired || recovering || name !== deviceName) { paired = true; deviceName = name; if (typeof options.onConnected === 'function') { options.onConnected(name); } }
         }
         for (i = 0; i < data.events.length && i < 50; i += 1) { handleEvent(data.events[i]); }
         timer = root.setTimeout(next, 900);

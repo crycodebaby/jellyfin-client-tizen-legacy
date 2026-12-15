@@ -52,6 +52,26 @@ h2 { font-size: 20px; letter-spacing: -.025em; margin: 0; }
 .card button { border: 0; background: none; color: inherit; text-align: left; padding: 0; width: 100%; }
 .card button:disabled { opacity: .65; }
 .play { margin-top: 7px !important; color: #f09243 !important; font-size: 13px !important; font-weight: 600; }
+.film-detail { max-width: 650px; margin: 28px auto 0; }
+.film-detail > button:first-child { min-height: 44px; margin-bottom: 18px; }
+.film-heading { display: flex; gap: clamp(14px, 4vw, 28px); align-items: flex-start; }
+.film-heading > div { min-width: 0; }
+.film-poster { width: clamp(80px, 29%, 155px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 11px; }
+.film-heading h1 { margin: 0 0 8px; font-size: clamp(25px, 6vw, 42px); line-height: 1.08; overflow-wrap: anywhere; }
+.film-meta, .film-status { color: #c1c1bd; margin: 8px 0; font-size: 14px; }
+.film-status:empty { display: none; }
+.film-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.film-play { min-height: 44px; padding: 10px 14px; border: 0; border-radius: 10px; background: #f09243; color: #15110d; font-weight: 700; }
+.film-save { min-height: 44px; padding: 10px 14px; border: 1px solid #48494c; border-radius: 10px; background: #202226; color: inherit; }
+.film-save[aria-pressed="true"] { border-color: #f09243; color: #f09243; }
+.film-play:disabled, .film-save:disabled { opacity: .65; }
+.film-description { color: #dedbd6; line-height: 1.6; margin: 24px 0; overflow-wrap: anywhere; }
+.film-cast { margin-top: 26px; border-top: 1px solid #303135; }
+.film-cast h2, .film-description h2 { font-size: 19px; color: #f6f5f2; }
+.film-cast ul { display: flex; gap: 12px; overflow-x: auto; padding: 0 0 12px; list-style: none; }
+.film-cast li { flex: 0 0 124px; padding: 10px; border-radius: 10px; background: #191a1d; overflow-wrap: anywhere; }
+.film-cast img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; margin-bottom: 8px; border-radius: 6px; }
+.film-cast span { display: block; color: #c1c1bd; font-size: 14px; margin-top: 3px; }
 .more { display: block; margin: 30px auto 0; background: #202226; color: #f6f5f2; }
 .device-options { color: #c1c1bd; }
 .device-options summary { padding: 14px 0; min-height: 48px; cursor: pointer; font-size: 14px; }

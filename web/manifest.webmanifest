@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Smairys Mediathek",
+  "short_name": "Smairys",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111114",
+  "theme_color": "#111114",
+  "icons": [
+    { "src": "/branding/app-icon.png", "sizes": "500x500", "type": "image/png", "purpose": "any" }
+  ]
+}

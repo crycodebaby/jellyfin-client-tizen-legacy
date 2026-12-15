@@ -57,7 +57,7 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.match(calls[0].auth, /^MediaBrowser /);
     assert.match(calls[1].auth, /Token="mock-token"/);
     assert.equal(await page.locator('#auth-password').inputValue(), '');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
@@ -122,6 +122,8 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.ok(timelineBounds.x > controlsBounds.x + 750, 'Zeitleiste rechts neben den Aktionen');
     await page.screenshot({ path: '.build/player-hud-current.png', style: '#player-video { visibility: hidden; }' });
     await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
+    await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'clip-entry');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
@@ -136,11 +138,47 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.equal(await page.locator('#clip-entry').isVisible(), false);
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator('#player-exit').isVisible(), true);
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'player-toggle');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#player-view').isVisible(), false);
     assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+
+    await page.evaluate(() => {
+      window.avplayTest.getDuration = () => 1200000;
+      const now = Date.now;
+      window.seekClockOffset = 0;
+      Date.now = () => now() + window.seekClockOffset;
+    });
+    const resumeSeek = await page.evaluate(() => window.avplayTest.seeks);
+    await page.locator('#play-button').click();
+    await page.waitForFunction(count => window.avplayTest.seeks > count, resumeSeek);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.locator('#player-timeline').focus();
+    async function holdRight(elapsed, expectedStep) {
+      const before = await page.evaluate(() => ({ seeks: window.avplayTest.seeks, position: window.avplayTest.position }));
+      await page.evaluate(offset => { window.seekClockOffset = offset; }, elapsed);
+      await page.keyboard.down('ArrowRight');
+      if (!expectedStep) {
+        assert.equal(await page.evaluate(() => window.avplayTest.seeks), before.seeks);
+        return;
+      }
+      await page.waitForFunction(count => window.avplayTest.seeks > count, before.seeks);
+      const target = await page.evaluate(() => {
+        window.avplayTest.pendingSeek();
+        window.avplayTest.listener.onbufferingcomplete();
+        return window.avplayTest.position;
+      });
+      assert.equal(target - before.position, expectedStep * 1000);
+    }
+    await holdRight(0, 10);
+    await holdRight(80, 0);
+    for (let time = 1100; time < 10000; time += 1000) { await holdRight(time, 30); }
+    await holdRight(10100, 40);
+    await page.keyboard.up('ArrowRight');
+    await holdRight(10200, 10);
+    await page.keyboard.up('ArrowRight');
   } finally {
     await page.close();
     await browser.close();

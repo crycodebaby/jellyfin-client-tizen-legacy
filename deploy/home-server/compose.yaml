@@ -2,7 +2,7 @@ services:
   jellyfin:
     image: ${JELLYFIN_IMAGE:?Set an explicit tested Jellyfin image tag}
     user: "${JELLYFIN_UID:?Set Jellyfin UID}:${JELLYFIN_GID:?Set Jellyfin GID}"
-    restart: unless-stopped
+    restart: on-failure
     ports:
       - "${JELLYFIN_BIND_IP:-127.0.0.1}:8096:8096/tcp"
     environment:

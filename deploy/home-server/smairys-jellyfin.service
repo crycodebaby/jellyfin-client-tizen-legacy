@@ -1,0 +1,20 @@
+[Unit]
+Description=Smairys Jellyfin (Docker Compose)
+Requires=docker.service
+Wants=network-online.target
+BindsTo=srv-media.mount
+After=docker.service srv-media.mount network-online.target
+PartOf=docker.service
+RequiresMountsFor=/srv/media /srv/smairys/config /srv/smairys/cache
+AssertPathIsMountPoint=/srv/media
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/smairys/deploy/home-server
+ExecStart=/usr/bin/docker compose up --detach --wait --wait-timeout 90
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

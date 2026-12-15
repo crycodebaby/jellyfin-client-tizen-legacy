@@ -14,6 +14,7 @@
     var seekPending = false;
     var closePending = false;
     var subtitleListener = null;
+    var progressListener = null;
 
     if (!avplay || typeof avplay.open !== 'function' || typeof avplay.close !== 'function' ||
         typeof avplay.setListener !== 'function' || typeof avplay.setDisplayRect !== 'function' ||
@@ -72,7 +73,9 @@
           if (session === generation && handler) { handler('ended'); }
         },
         oncurrentplaytime: function (milliseconds) {
-          if (session === generation && typeof milliseconds === 'number' && isFinite(milliseconds) && milliseconds >= 0) { lastPosition = milliseconds / 1000; }
+          if (session !== generation || typeof milliseconds !== 'number' || !isFinite(milliseconds) || milliseconds < 0) { return; }
+          lastPosition = milliseconds / 1000;
+          if (!seekPending && progressListener) { progressListener(lastPosition); }
         },
         onsubtitlechange: function (duration, text, data3, data4) {
           if (session === generation && handler && subtitleListener && (data3 === '0' || data3 === 0) && typeof text === 'string') {
@@ -163,6 +166,7 @@
       getCurrentTracks: function () { return tracks('getCurrentStreamInfo'); },
       selectTrack: selectTrack,
       setSubtitleListener: function (callback) { subtitleListener = typeof callback === 'function' ? callback : null; },
+      setProgressListener: function (callback) { progressListener = callback; },
       getPosition: function () { var current = readTime('getCurrentTime'); if (current !== null) { lastPosition = current; } return lastPosition; },
       getDuration: function () { return readTime('getDuration') || 0; }
     };

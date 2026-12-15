@@ -1,12 +1,21 @@
 (function () {
   'use strict';
   var token = '', sequence = 0, pending = {}, mode = 'movies', person = null, pollTimer, closed = false, start = 0, total = 0, pageSize = 20, browseRevision = 0;
+  var filmView = document.getElementById('film-detail'), filmBack = document.getElementById('film-back');
+  var filmPlay = document.getElementById('film-play'), filmRetry = document.getElementById('film-retry');
+  var filmStatus = document.getElementById('film-status'), filmPlayStatus = document.getElementById('film-play-status');
+  var filmPoster = document.getElementById('film-poster'), filmMeta = document.getElementById('film-meta');
+  var filmSave = document.getElementById('film-save'), filmSaveStatus = document.getElementById('film-save-status');
+  var filmSynopsis = document.getElementById('film-synopsis');
+  var filmDescription = document.getElementById('film-description'), filmCast = document.getElementById('film-cast');
+  var filmPeople = document.getElementById('film-people'), selectedFilm = null, filmRevision = 0;
   var app = document.getElementById('app'), results = document.getElementById('results');
   var message = document.getElementById('message'), query = document.getElementById('query');
   var moviesTab = document.getElementById('movies-tab'), peopleTab = document.getElementById('people-tab');
   var title = document.getElementById('section-title'), back = document.getElementById('back');
   var connection = document.getElementById('connection'), more = document.getElementById('more');
   var retry = document.getElementById('retry'), retryAppend = false, pollFailures = 0, pollFailureStarted = 0;
+  var nextPoll = null, pollInFlight = false;
   var deviceInput = document.getElementById('device-name'), deviceMessage = document.getElementById('device-message');
   var login = document.getElementById('login'), loginForm = document.getElementById('login-form');
   var loginUser = document.getElementById('login-user'), loginPassword = document.getElementById('login-password');
@@ -44,6 +53,7 @@
     closed = true; token = ''; clearTimeout(pollTimer);
     forgetSession();
     Object.keys(pending).forEach(function (id) { clearTimeout(pending[id].timer); }); pending = {};
+    selectedFilm = null; filmRevision += 1; filmView.hidden = true;
     app.hidden = true; document.getElementById('welcome').hidden = true;
     login.hidden = true; loginPassword.value = '';
     document.getElementById('failure').hidden = false; connection.textContent = 'Nicht verbunden';
@@ -58,9 +68,34 @@
     request('/api/mobile/events', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(event)})
       .catch(function () { var entry = pending[id]; if (!entry) { return; } clearTimeout(entry.timer); delete pending[id]; entry.callback(null); });
   }
+  function schedulePoll(next, delay) {
+    nextPoll = next;
+    clearTimeout(pollTimer);
+    if (!closed && !document.hidden) { pollTimer = setTimeout(next, delay); }
+  }
+  function wake() {
+    if (nextPoll && !pollInFlight) { schedulePoll(nextPoll, 0); }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { clearTimeout(pollTimer); }
+    else { wake(); }
+  });
+  window.addEventListener('online', wake);
+  window.addEventListener('pageshow', wake);
+  function readPoll(path, next, accept) {
+    nextPoll = next;
+    if (closed || document.hidden || pollInFlight) { return; }
+    pollInFlight = true;
+    request(path).then(function (data) {
+      pollInFlight = false;
+      if (!closed) { accept(data); }
+    }).catch(function (error) {
+      pollInFlight = false;
+      retryPoll(error, next);
+    });
+  }
   function poll() {
-    if (closed) { return; }
-    request('/api/mobile/events').then(function (data) {
+    readPoll('/api/mobile/events', poll, function (data) {
       if (!data || !Array.isArray(data.events)) { throw new Error('invalid response'); }
       pollFailures = 0; pollFailureStarted = 0; connection.textContent = 'Verbunden';
       data.events.forEach(function (event) {
@@ -68,22 +103,113 @@
           var entry = pending[event.id]; clearTimeout(entry.timer); delete pending[event.id]; entry.callback(event);
         }
       });
-      pollTimer = setTimeout(poll, 900);
-    }).catch(function (error) { retryPoll(error, poll); });
+      schedulePoll(poll, 900);
+    });
   }
   function retryPoll(error, next) {
     if (closed) { return; }
     if (error && (error.status === 401 || error.status === 403)) { fail(); return; }
     if (!pollFailureStarted) { pollFailureStarted = Date.now(); }
-    if (Date.now() - pollFailureStarted >= 15000) { fail(); return; }
-    pollFailures += 1; connection.textContent = 'Verbindet …';
-    pollTimer = setTimeout(next, Math.min(1000 * pollFailures, 3000));
+    pollFailures += 1;
+    var waiting = Date.now() - pollFailureStarted >= 15000;
+    connection.textContent = waiting ? 'Verbindung unterbrochen' : 'Verbindet …';
+    schedulePoll(next, waiting ? 10000 : Math.min(1000 * pollFailures, 3000));
   }
   function updateTabs() {
     moviesTab.classList.toggle('active', mode === 'movies'); peopleTab.classList.toggle('active', mode === 'people');
     moviesTab.setAttribute('aria-pressed', String(mode === 'movies')); peopleTab.setAttribute('aria-pressed', String(mode === 'people'));
     query.placeholder = mode === 'movies' ? 'Film suchen' : 'Schauspieler suchen';
   }
+  function playMovie(item, button, status, isCurrent) {
+    button.disabled = true; button.textContent = 'Wird gesendet …';
+    send({type:'play', itemId:item.id}, function (event) {
+      if (isCurrent && !isCurrent()) { return; }
+      button.disabled = false; button.textContent = 'Auf Fernseher abspielen';
+      status.textContent = event && event.type === 'play-result' && event.ok ? 'An den Fernseher gesendet.' : (event ? 'Film konnte nicht gestartet werden.' : 'Keine Antwort vom Fernseher.');
+    });
+  }
+  function loadFilmDetails() {
+    var revision = ++filmRevision;
+    filmRetry.hidden = true; filmStatus.textContent = 'Filmdetails werden geladen …';
+    filmMeta.hidden = filmSynopsis.hidden = filmCast.hidden = true;
+    filmSave.disabled = true;
+    send({type:'detail', itemId:selectedFilm.item.id}, function (reply) {
+      if (revision !== filmRevision || !selectedFilm) { return; }
+      var detail = reply && reply.type === 'detail-result' && reply.detail;
+      if (!detail) {
+        filmStatus.textContent = 'Filmdetails konnten nicht geladen werden.';
+        filmRetry.hidden = false;
+        return;
+      }
+      filmStatus.textContent = '';
+      filmMeta.textContent = [detail.year, detail.minutes ? detail.minutes + ' Min.' : ''].filter(Boolean).join(' · ');
+      filmMeta.hidden = !filmMeta.textContent;
+      filmDescription.textContent = detail.description;
+      filmSynopsis.hidden = !detail.description;
+      showFavorite(detail.favorite);
+      filmSave.disabled = false;
+      filmPeople.textContent = '';
+      detail.people.forEach(function (person) {
+        var row = document.createElement('li');
+        if (person.imageUrl) {
+          var portrait = document.createElement('img');
+          portrait.src = person.imageUrl; portrait.alt = ''; portrait.loading = 'lazy';
+          portrait.addEventListener('error', function () { portrait.hidden = true; });
+          row.appendChild(portrait);
+        }
+        var name = document.createElement('strong');
+        name.textContent = person.name; row.appendChild(name);
+        if (person.role) {
+          var role = document.createElement('span');
+          role.textContent = person.role; row.appendChild(role);
+        }
+        filmPeople.appendChild(row);
+      });
+      filmCast.hidden = !filmPeople.children.length;
+    });
+  }
+  function showFavorite(favorite) {
+    selectedFilm.favorite = favorite;
+    filmSave.setAttribute('aria-pressed', String(favorite));
+    filmSave.textContent = favorite ? 'Gemerkt' : 'Merken';
+  }
+  filmSave.addEventListener('click', function () {
+    var film = selectedFilm;
+    if (!film || filmSave.disabled) { return; }
+    filmSave.disabled = true; filmSaveStatus.textContent = '';
+    send({type:'favorite', itemId:film.item.id, favorite:!film.favorite}, function (reply) {
+      if (film !== selectedFilm) { return; }
+      filmSave.disabled = false;
+      if (!reply || reply.type !== 'favorite-result' || typeof reply.favorite !== 'boolean') {
+        filmSaveStatus.textContent = 'Merkliste konnte nicht aktualisiert werden.';
+        return;
+      }
+      showFavorite(reply.favorite);
+    });
+  });
+  function openFilm(item, button) {
+    selectedFilm = {item:item, button:button, scroll:window.scrollY};
+    showFavorite(false); filmSaveStatus.textContent = ''; filmPeople.scrollLeft = 0;
+    document.getElementById('film-title').textContent = item.title;
+    filmPoster.hidden = !item.imageUrl;
+    if (item.imageUrl) { filmPoster.src = item.imageUrl; } else { filmPoster.removeAttribute('src'); }
+    filmPlay.disabled = false; filmPlay.textContent = 'Auf Fernseher abspielen'; filmPlayStatus.textContent = '';
+    app.hidden = true; filmView.hidden = false;
+    filmBack.focus(); window.scrollTo(0, 0);
+    loadFilmDetails();
+  }
+  filmPoster.addEventListener('error', function () { filmPoster.hidden = true; });
+  filmBack.addEventListener('click', function () {
+    var previous = selectedFilm;
+    if (!previous) { return; }
+    selectedFilm = null; filmRevision += 1; filmView.hidden = true; app.hidden = false;
+    previous.button.focus(); window.scrollTo(0, previous.scroll);
+  });
+  filmRetry.addEventListener('click', loadFilmDetails);
+  filmPlay.addEventListener('click', function () {
+    var film = selectedFilm;
+    if (film) { playMovie(film.item, filmPlay, filmPlayStatus, function () { return film === selectedFilm; }); }
+  });
   function render(items, append) {
     if (!append) { results.textContent = ''; }
     if (!Array.isArray(items) || !items.length) { message.textContent = 'Keine Ergebnisse gefunden.'; return; }
@@ -93,17 +219,19 @@
       var card = document.createElement('article'), button = document.createElement('button');
       var poster = document.createElement('span'), fallback = document.createElement('span'), name = document.createElement('h3'), action = document.createElement('p');
       card.className = 'card'; button.type = 'button'; poster.className = 'poster'; fallback.className = 'poster-fallback';
-      fallback.textContent = item.kind === 'movie' ? 'FILM' : 'SCHAUSPIELER'; poster.appendChild(fallback);
+      fallback.textContent = item.kind === 'movie' ? item.title : 'SCHAUSPIELER'; poster.appendChild(fallback);
       if (typeof item.imageUrl === 'string' && item.imageUrl) { var image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.src = item.imageUrl; image.onerror = function () { image.remove(); }; poster.appendChild(image); }
-      name.textContent = item.title; action.className = 'play'; action.textContent = item.kind === 'movie' ? 'Auf Fernseher abspielen' : 'Filme ansehen';
-      button.appendChild(poster); button.appendChild(name); button.appendChild(action); card.appendChild(button); results.appendChild(card);
+      button.appendChild(poster);
+      if (item.kind === 'movie') {
+        button.setAttribute('aria-label', item.title);
+      } else {
+        name.textContent = item.title; action.className = 'play'; action.textContent = 'Filme ansehen';
+        button.appendChild(name); button.appendChild(action);
+      }
+      card.appendChild(button); results.appendChild(card);
       button.addEventListener('click', function () {
         if (item.kind === 'person') { openPerson(item); return; }
-        button.disabled = true; action.textContent = 'Wird gesendet …';
-        send({type:'play', itemId:item.id}, function (event) {
-          button.disabled = false; action.textContent = 'Auf Fernseher abspielen';
-          message.textContent = event && event.type === 'play-result' && event.ok ? 'An den Fernseher gesendet.' : (event ? 'Film konnte nicht gestartet werden.' : 'Keine Antwort vom Fernseher.');
-        });
+        openFilm(item, button);
       });
     });
     if (!results.children.length) { message.textContent = 'Keine Ergebnisse gefunden.'; }
@@ -147,12 +275,18 @@
     connection.textContent = 'Verbunden'; app.hidden = false; poll(); browse();
   }
   function waitForTv() {
-    if (closed) { return; }
-    request('/api/mobile/login-status').then(function (data) {
+    readPoll('/api/mobile/login-status', waitForTv, function (data) {
       pollFailures = 0; pollFailureStarted = 0; connection.textContent = 'Anmeldung';
       if (data && data.ready === true) { connected(); return; }
-      pollTimer = setTimeout(waitForTv, 900);
-    }).catch(function (error) { retryPoll(error, waitForTv); });
+      schedulePoll(waitForTv, 900);
+    });
+  }
+  function waitAfterAuthorization() {
+    loginPassword.value = ''; loginForm.hidden = true;
+    loginMessage.textContent = 'Fernseher wird verbunden …'; waitForTv();
+  }
+  function showLoginError(message) {
+    loginSubmit.disabled = false; loginMessage.textContent = message;
   }
   loginForm.addEventListener('submit', function (event) {
     event.preventDefault();
@@ -162,23 +296,29 @@
     loginSubmit.disabled = true; loginMessage.textContent = 'Anmeldung läuft …';
     request('/api/mobile/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({username:username,password:password})})
       .then(function () {
-        password = ''; loginPassword.value = ''; loginForm.hidden = true;
-        loginMessage.textContent = 'Fernseher wird verbunden …'; waitForTv();
+        password = ''; waitAfterAuthorization();
       }).catch(function (error) {
         password = ''; loginPassword.value = '';
         if (error && error.status === 429) { loginUser.disabled = true; loginPassword.disabled = true; loginMessage.textContent = 'Neuen QR-Code scannen.'; return; }
-        loginSubmit.disabled = false; loginMessage.textContent = 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';
+        // The relay may have approved Quick Connect before the response reached the phone.
+        request('/api/mobile/login-status').then(function (data) {
+          if (data && data.ready === true) { connected(); return; }
+          if (data && data.authorized === true) { waitAfterAuthorization(); return; }
+          showLoginError(error && error.status === 401 ? 'Anmeldung fehlgeschlagen. Prüfe deine Zugangsdaten.' : 'Anmeldung unterbrochen. Bitte erneut versuchen.');
+        }).catch(function (statusError) {
+          if (statusError && statusError.status === 401) { fail(); return; }
+          showLoginError('Verbindungsdienst nicht erreichbar. Prüfe dein WLAN und versuche es erneut.');
+        });
       });
   });
   if (!pairToken) {
     token = savedSession();
     if (!token) { fail(); return; }
     function resume() {
-      if (closed) { return; }
-      request('/api/mobile/events').then(function (data) {
+      readPoll('/api/mobile/events', resume, function (data) {
         if (!data || !Array.isArray(data.events)) { throw new Error('invalid response'); }
         connected();
-      }).catch(function (error) { retryPoll(error, resume); });
+      });
     }
     resume(); return;
   }

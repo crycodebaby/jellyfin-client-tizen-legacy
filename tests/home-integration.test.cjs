@@ -14,6 +14,8 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     await page.addInitScript(() => { window.webapis = { avplay: { state: 'NONE', open() { this.state = 'IDLE'; }, close() { this.state = 'NONE'; }, stop() { this.state = 'IDLE'; }, setListener(listener) { this.listener = listener; }, setDisplayRect() {}, prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; }, pause() { this.state = 'PAUSED'; }, seekTo(ms, ok) { setTimeout(ok, 0); }, getState() { return this.state; }, getCurrentTime() { return 45000; }, getDuration() { return 120000; }, getTotalTrackInfo() { return []; }, getCurrentStreamInfo() { return []; } } }; });
     let stoppedRoute;
     let resumeCalls = 0;
+    let latestCalls = 0;
+    let detailCalls = 0;
     let delayResume = false;
     let delayedResume;
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user', Name: 'Test' } } }));
@@ -29,7 +31,11 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
         return route.fulfill({ json: { Items: items, StartIndex: 0, TotalRecordCount: items.length } });
       }
       if (params.get('sortBy') === 'DateCreated') {
+        latestCalls += 1;
         return route.fulfill({ json: { Items: [{ Id: 'new-movie', Name: 'Neuer Film 1080p WEB-DL' }], StartIndex: 0, TotalRecordCount: 1 } });
+      }
+      if (params.get('isPlayed') === 'true') {
+        return route.fulfill({ json: { Items: [{ Id: 'watched-film', Name: 'Gesehener Film', ImageTags: { Primary: 'watched' }, UserData: { Played: true } }], StartIndex: 0, TotalRecordCount: 1 } });
       }
       if (params.get('filters') !== 'IsResumable') return route.fulfill({ json: { Items: [], StartIndex: 0, TotalRecordCount: 0 } });
       resumeCalls += 1;
@@ -38,7 +44,11 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
       if (delayResume) { delayedResume = () => route.fulfill({ json: { Items: items, StartIndex: start, TotalRecordCount: 7 } }); return; }
       return route.fulfill({ json: { Items: items, StartIndex: start, TotalRecordCount: 7 } });
     });
-    await page.route('**/Users/user/Items/m5', (route) => route.fulfill({ json: { Id: 'm5', Name: 'Film 5', People: [{ Id: 'actor', Name: 'Person', Type: 'Actor' }] } }));
+    await page.route('**/Users/user/Items/m5', (route) => {
+      detailCalls += 1;
+      return route.fulfill({ json: { Id: 'm5', Name: 'Film 5', People: [{ Id: 'actor', Name: 'Person', Type: 'Actor' }] } });
+    });
+    await page.route('**/Items/watched-film/Images/Primary?*', route => route.fulfill({ path: 'assets/poster-orbit.svg' }));
     await page.route('**/Items/*/PlaybackInfo', (route) => route.fulfill({ json: { PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true }] } }));
     await page.route('**/Sessions/Playing/Stopped', (route) => { stoppedRoute = route; });
     await page.route('**/Sessions/Playing', (route) => route.fulfill({ status: 204, body: '' }));
@@ -48,16 +58,17 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     await page.locator('[data-page="start"]').click();
     await page.locator('#home-resume [data-movie-id="m0"]').waitFor();
     assert.equal(await page.locator('#preview-hero').isVisible(), false);
-    assert.equal(await page.locator('#home-recent-status').textContent(), 'Noch keine Filme gesehen.');
+    await page.locator('#home-recent-toggle').waitFor();
+    assert.equal(await page.locator('#home-recent-toggle .rail-count').textContent(), '1 Film');
+    assert.equal(await page.locator('#home-recent').isVisible(), false);
+    assert.equal(await page.locator('#home-recent .poster img').getAttribute('src'), null);
     assert.equal(await page.locator('#home-resume .home-progress').count(), 5);
     assert.equal(await page.locator('#home-resume').locator('..').locator('.rail-count').textContent(), '7 Filme');
     assert.equal(await page.locator('#home-resume .rail-edge-next').textContent(), 'Noch 2');
     assert.equal(await page.locator('#home-resume .rail-edge-previous').count(), 0);
     assert.equal(await page.locator('#home-resume .poster .release-year').count(), 0);
     assert.equal(await page.locator('#home-resume .card-title + .card-metadata .release-year').first().textContent(), '2015');
-    await page.locator('#home-latest button').waitFor({ state: 'attached' });
-    assert.equal(await page.locator('#home-latest .card-title').textContent(), 'Neuer Film');
-    assert.equal(await page.locator('#home-latest .release-year').count(), 0);
+    assert.equal(latestCalls, 0);
     await page.locator('#home-resume .card-title').nth(0).evaluate((node) => { node.textContent = 'Geschichten von den fernen Blumeninseln'; });
     const homeTitle = await page.locator('#home-resume .card-title').nth(0).evaluate((node) => ({ fits: node.scrollHeight <= node.clientHeight, lines: node.clientHeight / parseFloat(getComputedStyle(node).lineHeight), bottom: node.getBoundingClientRect().bottom }));
     const nextRail = await page.locator('#home-shortcuts').evaluate((node) => node.getBoundingClientRect().top);
@@ -71,7 +82,7 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
       return latest.top > cards.bottom && classics.top === latest.top &&
         classics.right <= area.right && classics.bottom <= Math.min(area.bottom, innerHeight);
     }), 'Beide Kacheln passen neben- und unterhalb der Filmreihe ins sichtbare TV-Bild');
-    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-classics');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'classic');
@@ -80,12 +91,30 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-classics');
     assert.equal(await page.locator('#home-greeting').textContent(), greeting);
     await page.locator('#home-resume [data-movie-id="m0"]').waitFor();
+    assert.equal(resumeCalls, 1);
+    await page.locator('#home-recent-toggle').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'watched-film');
+    assert.equal(await page.locator('#home-recent-toggle').getAttribute('aria-expanded'), 'true');
+    assert.match(await page.locator('#home-recent .poster img').getAttribute('src'), /watched-film\/Images/);
+    assert.ok(await page.evaluate(() => {
+      const rail = document.getElementById('home-library').getBoundingClientRect();
+      const card = document.activeElement.getBoundingClientRect();
+      return card.top >= rail.top && card.bottom <= rail.bottom;
+    }), 'Der aufgeklappte Film ist vollständig im Scrollbereich sichtbar');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('data-zone'), 'home-shortcuts');
+    assert.equal(await page.locator('#home-recent-toggle').getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('#home-recent').isVisible(), false);
     await page.locator('[data-page="start"]').focus();
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
     await page.keyboard.press('Enter');
-    assert.equal(await page.locator(':focus').getAttribute('data-zone'), 'home-latest');
+    await page.waitForFunction(() => document.activeElement.getAttribute('data-zone') === 'home-latest');
+    assert.equal(latestCalls, 1);
+    assert.equal(await page.locator('#home-latest .card-title').textContent(), 'Neuer Film');
+    assert.equal(await page.locator('#home-latest .release-year').count(), 0);
     assert.ok(await page.evaluate(() => {
       const library = document.getElementById('home-library');
       const header = document.querySelector('.topbar').getBoundingClientRect();
@@ -112,7 +141,10 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     assert.equal(await page.locator('#detail-title').textContent(), 'Film 5');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator(':focus').getAttribute('data-movie-id'), 'm5');
-    await page.keyboard.press('Enter'); await page.locator('#play-button').click();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-actor-id="actor"]').waitFor();
+    assert.equal(detailCalls, 1, 'Dasselbe Filmdetail bleibt beim erneuten Öffnen im Speicher');
+    await page.locator('#play-button').click();
     await page.waitForFunction(() => document.getElementById('player-status').textContent === 'Wiedergabe');
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'm5');
@@ -186,7 +218,7 @@ test('Startbanner zeigt keinen Schauspielertipp und Hoch erreicht direkt das Pro
         heading.scrollWidth <= heading.clientWidth &&
         detail.getBoundingClientRect().bottom < welcomeBox.bottom;
     }), 'Lange Fragen umbrechen im Banner und lassen Platz für die Pointe');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-latest');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'profile-button');

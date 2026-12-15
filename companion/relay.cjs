@@ -24,9 +24,10 @@ function createRelay(options) {
   const host = options.host || '127.0.0.1';
   const port = options.port === undefined ? 8787 : options.port;
   const ttl = options.ttl || 120000;
-  // Paired clients must both heartbeat within 60 seconds; even an active session
-  // has a bounded maximum lifetime and requires a fresh QR after one day.
+  // Preserve pairing while the mobile tab sleeps and the signed-in TV is active.
+  // The full lifetime stays bounded and only the TV heartbeat keeps it alive.
   const sessionTtl = options.sessionTtl || 24 * 60 * 60 * 1000;
+  const eventTtl = 15000;
   const now = options.now || Date.now;
   const sessions = new Map();
   const attempts = new Map();
@@ -46,7 +47,7 @@ function createRelay(options) {
   }
   function clean() {
     const t = now();
-    for (const [key, s] of sessions) if (s.expires <= t || (s.loginPending && s.pairExpires <= t) || (!s.mobile && s.pairExpires <= t) || (s.mobile && !s.loginPending && (s.lastTvAt + 60000 <= t || s.lastMobileAt + 60000 <= t))) sessions.delete(key);
+    for (const [key, s] of sessions) if (s.expires <= t || ((s.loginPending || !s.mobile) && s.pairExpires <= t) || (s.mobile && !s.loginPending && s.lastTvAt + 60000 <= t)) sessions.delete(key);
     for (const [key, a] of attempts) if (a.until <= t) attempts.delete(key);
   }
   function rate(req) {
@@ -72,6 +73,9 @@ function createRelay(options) {
     for (const s of sessions.values()) if (s[which] === value) return s;
     return null;
   }
+  function pruneEvents(queue, time) {
+    while (queue.length && queue[0].expires <= time) queue.shift();
+  }
   function text(v, max) { return typeof v === 'string' && v.length <= max && !/[\x00-\x1f]/.test(v); }
   function id(v) { return text(v, 80) && /^[A-Za-z0-9_-]+$/.test(v); }
   function exact(obj, names) { return obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => names.includes(k)); }
@@ -93,7 +97,8 @@ function createRelay(options) {
     if (!m || !id(m.id)) return false;
     if (m.type === 'browse') return exact(m, ['type','id','kind','query','start','limit']) && ['movies','people'].includes(m.kind) && text(m.query, 100) && (m.start === undefined || Number.isInteger(m.start) && m.start >= 0 && m.start <= 10000) && (m.limit === undefined || Number.isInteger(m.limit) && m.limit >= 1 && m.limit <= 50);
     if (m.type === 'person') return exact(m, ['type','id','personId','start','limit']) && id(m.personId) && (m.start === undefined || Number.isInteger(m.start) && m.start >= 0 && m.start <= 10000) && (m.limit === undefined || Number.isInteger(m.limit) && m.limit >= 1 && m.limit <= 50);
-    return m.type === 'play' && exact(m, ['type','id','itemId']) && id(m.itemId);
+    if (m.type === 'favorite') return exact(m, ['type','id','itemId','favorite']) && id(m.itemId) && typeof m.favorite === 'boolean';
+    return (m.type === 'play' || m.type === 'detail') && exact(m, ['type','id','itemId']) && id(m.itemId);
   }
   function validImage(value, itemId) {
     if (value === undefined || value === '') return true;
@@ -109,6 +114,17 @@ function createRelay(options) {
   function validTv(m) {
     if (!m || !id(m.id)) return false;
     if (m.type === 'play-result') return exact(m,['type','id','ok']) && typeof m.ok === 'boolean';
+    if (m.type === 'favorite-result') return exact(m, ['type','id','favorite']) && (m.favorite === null || typeof m.favorite === 'boolean');
+    if (m.type === 'detail-result') {
+      const detail = m.detail;
+      return exact(m, ['type','id','detail']) && (detail === null || (
+        exact(detail, ['description','year','minutes','favorite','people']) && typeof detail.favorite === 'boolean' && text(detail.description, 1500) &&
+        (detail.year === null || Number.isInteger(detail.year) && detail.year >= 1880 && detail.year <= 9999) &&
+        Number.isInteger(detail.minutes) && detail.minutes >= 0 && detail.minutes <= 1440 &&
+        Array.isArray(detail.people) && detail.people.length <= 12 &&
+        detail.people.every(person => exact(person, ['id','name','role','imageUrl']) && id(person.id) && validImage(person.imageUrl, person.id) && text(person.name, 100) && !!person.name && text(person.role, 100))
+      ));
+    }
     if (m.type !== 'browse-result' && m.type !== 'person-result') return false;
     return exact(m,['type','id','items','total','error']) && Array.isArray(m.items) && m.items.length <= 50 && m.items.every(i => exact(i,['id','title','kind','imageUrl']) && id(i.id) && text(i.title, 200) && ['movie','person'].includes(i.kind) && validImage(i.imageUrl, i.id)) && (m.total === undefined || Number.isInteger(m.total) && m.total >= 0 && m.total <= 1000000) && (m.error === undefined || typeof m.error === 'boolean');
   }
@@ -120,6 +136,7 @@ function createRelay(options) {
     const mobileOrigin = 'http://' + expectedHost;
     const tvPath = req.url === '/api/pair' || req.url.startsWith('/api/tv/');
     if (origin && origin !== mobileOrigin && !(tvPath && origin === 'null')) return send(res, 403, {error:'forbidden'});
+    if (req.method === 'GET' && req.url === '/health') return send(res,200,{service:'smairys-connect',ok:true});
     if (origin === 'null' && tvPath) { res.setHeader('Access-Control-Allow-Origin','null'); res.setHeader('Vary','Origin'); }
     if (req.method === 'OPTIONS' && tvPath && origin === 'null') { res.writeHead(204, {'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'60'}); return res.end(); }
     if (clipApi && req.url.startsWith('/api/tv/clips/')) {
@@ -169,13 +186,16 @@ function createRelay(options) {
       const tv = req.url === '/api/tv/events'; const s = find(tv ? 'tv' : 'mobile', bearer(req));
       if (!s) return send(res,401,{error:'unauthorized'});
       if (s.loginPending) return send(res,403,{error:'login pending'});
-      if (tv) s.lastTvAt = now(); else s.lastMobileAt = now();
-      const q = tv ? s.toTv : s.toMobile; return send(res,200,{events:q.splice(0), paired:!!s.mobile, deviceName:tv && s.mobile ? s.deviceName : undefined});
+      const time = now();
+      if (tv) s.lastTvAt = time;
+      const q = tv ? s.toTv : s.toMobile;
+      pruneEvents(q, time);
+      return send(res,200,{events:q.splice(0).map(entry=>entry.body), paired:!!s.mobile, deviceName:tv && s.mobile ? s.deviceName : undefined});
     }
     if (req.method === 'GET' && req.url === '/api/mobile/login-status') {
       const s = find('mobile', bearer(req));
       if (!s) return send(res,401,{error:'unauthorized'});
-      s.lastMobileAt = now(); return send(res,200,{ready:!s.loginPending});
+      return send(res,200,{ready:!s.loginPending, authorized:s.authorized === true});
     }
     if (req.method !== 'POST' || !['/api/pair','/api/claim','/api/tv/events','/api/mobile/events','/api/tv/close','/api/mobile/name','/api/tv/quick-connect-qr','/api/mobile/login','/api/tv/login-complete'].includes(req.url) || !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return send(res,404,{error:'not found'});
     let raw = ''; let oversized = false;
@@ -195,7 +215,8 @@ function createRelay(options) {
         return renderQr(link, (error, svg) => { activeQuickQr--; if (error || !sessions.has(s.tv)) { sessions.delete(s.tv); return send(res,503,{error:'qr unavailable'}); } return send(res,200,{svg,tvToken:s.tv}); });
       }
       if (req.url === '/api/pair') {
-        if (!exact(body,[]) || sessions.size >= 20) return send(res,400,{error:'invalid'});
+        if (!exact(body,[])) return send(res,400,{error:'invalid'});
+        if (sessions.size >= 20) return send(res,429,{error:'busy'});
         const s = {tv:token(), pair:token(), mobile:null, pairExpires:now()+ttl, expires:now()+sessionTtl, lastTvAt:now(), toTv:[], toMobile:[]}; sessions.set(s.tv,s);
         return send(res,200,{tvToken:s.tv,pairToken:s.pair,expiresIn:Math.floor(ttl/1000)});
       }
@@ -203,7 +224,7 @@ function createRelay(options) {
         if (!exact(body,['pairToken','deviceName']) || typeof body.pairToken !== 'string' || (body.deviceName !== undefined && (!text(body.deviceName,40) || !body.deviceName.trim()))) return send(res,400,{error:'invalid'});
         const s = find('pair', body.pairToken);
         if (!s || s.mobile || s.pairExpires <= now()) return send(res,401,{error:'unauthorized'});
-        s.pair = null; s.mobile = token(); s.lastMobileAt = now(); s.deviceName = body.deviceName ? body.deviceName.trim() : 'Handy'; return send(res,200,{mobileToken:s.mobile, loginRequired:!!s.loginPending});
+        s.pair = null; s.mobile = token(); s.deviceName = body.deviceName ? body.deviceName.trim() : 'Handy'; return send(res,200,{mobileToken:s.mobile, loginRequired:!!s.loginPending});
       }
       const tv = req.url.startsWith('/api/tv/'); const s = find(tv ? 'tv':'mobile',bearer(req));
       if (!s) return send(res,401,{error:'unauthorized'});
@@ -237,7 +258,7 @@ function createRelay(options) {
       if (req.url === '/api/tv/login-complete') {
         if (exact(body,[]) && s.loginCompleted === true) return send(res,200,{ok:true});
         if (!exact(body,[]) || !s.loginPending || !s.authorized || !s.mobile || s.pairExpires <= now()) return send(res,400,{error:'invalid'});
-        s.loginPending = false; s.loginCompleted = true; s.code = ''; s.jellyfinBase = ''; s.lastTvAt = now(); s.lastMobileAt = now();
+        s.loginPending = false; s.loginCompleted = true; s.code = ''; s.jellyfinBase = ''; s.lastTvAt = now();
         return send(res,200,{ok:true});
       }
       if (s.loginPending && req.url !== '/api/tv/close') return send(res,403,{error:'login pending'});
@@ -245,8 +266,10 @@ function createRelay(options) {
       if (req.url === '/api/tv/close') { if (!exact(body,[])) return send(res,400,{error:'invalid'}); sessions.delete(s.tv); return send(res,200,{ok:true}); }
       if (!s.mobile || !(tv ? validTv(body) : validMobile(body))) return send(res,400,{error:'invalid'});
       const q = tv ? s.toMobile : s.toTv;
+      const time = now();
+      pruneEvents(q, time);
       if (q.length >= 50) return send(res,429,{error:'queue full'});
-      q.push(body); return send(res,200,{ok:true});
+      q.push({body,expires:time+eventTtl}); return send(res,200,{ok:true});
     });
   });
   server.on('close', () => { sessions.clear(); attempts.clear(); });

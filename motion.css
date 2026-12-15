@@ -3,14 +3,21 @@
    Tizen 2.4 kann damit ohne Custom-Property-Unterstützung starten. */
 .motion-full .poster { -webkit-transition: -webkit-transform 110ms cubic-bezier(.2,.7,.2,1); transition: transform 110ms cubic-bezier(.2,.7,.2,1); }
 .motion-full .media-card.is-focused .poster { -webkit-transform: scale(1.025); transform: scale(1.025); }
-.motion-full .nav-indicator { -webkit-transition: -webkit-transform 140ms cubic-bezier(.2,.7,.2,1); transition: transform 140ms cubic-bezier(.2,.7,.2,1); }
 .motion-full .action-button, .motion-full .motion-choice, .motion-full .profile-button, .motion-full .media-card, .motion-full .nav-item { -webkit-transition: -webkit-transform 90ms cubic-bezier(.2,.7,.2,1), background-color 140ms ease-out; transition: transform 90ms cubic-bezier(.2,.7,.2,1), background-color 140ms ease-out; }
 .motion-full .is-pressed, .motion-full button:active { -webkit-transform: scale(.98); transform: scale(.98); }
 .motion-full .page-enter { -webkit-animation: smairys-page 180ms cubic-bezier(.2,.7,.2,1) both; animation: smairys-page 180ms cubic-bezier(.2,.7,.2,1) both; }
 .motion-full .movie-enter-down { -webkit-animation: smairys-row-down 140ms ease-out both; animation: smairys-row-down 140ms ease-out both; }
 .motion-full .movie-enter-up { -webkit-animation: smairys-row-up 140ms ease-out both; animation: smairys-row-up 140ms ease-out both; }
 .motion-full .modal-panel.is-opening { -webkit-animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; }
+.motion-full .movie-retry[aria-busy="true"] .action-symbol { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-full .orbit.is-visible { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
+.motion-full #recommendation-play[aria-busy="true"] .recommendation-spinner { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
+.motion-full #recommendation-play.is-focused:not([aria-busy="true"]) svg { -webkit-animation: recommendation-cue 140ms ease-out; animation: recommendation-cue 140ms ease-out; }
+@-webkit-keyframes recommendation-cue { 50% { -webkit-transform: translateX(4px); } }
+@keyframes recommendation-cue { 50% { transform: translateX(4px); } }
+.motion-full .home-history.is-expanded #home-recent { -webkit-animation: smairys-history-reveal 170ms ease-out both; animation: smairys-history-reveal 170ms ease-out both; }
+@-webkit-keyframes smairys-history-reveal { from { opacity: .56; -webkit-transform: translateY(-6px); } to { opacity: 1; -webkit-transform: translateY(0); } }
+@keyframes smairys-history-reveal { from { opacity: .56; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 .motion-reduced .page-enter, .motion-reduced .modal-panel.is-opening { -webkit-animation: smairys-fade 100ms ease-out both; animation: smairys-fade 100ms ease-out both; }
 .motion-reduced .movie-enter-down, .motion-reduced .movie-enter-up { -webkit-animation: smairys-fade 100ms ease-out both; animation: smairys-fade 100ms ease-out both; }
 .motion-full .startup-intro { -webkit-animation: smairys-intro-screen 680ms ease-out both; animation: smairys-intro-screen 680ms ease-out both; }

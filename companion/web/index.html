@@ -32,6 +32,32 @@
       <div class="section-head"><h2 id="section-title">Filme entdecken</h2><button id="back" class="text-button" type="button" hidden>Zurück</button></div>
       <p id="message" class="message" role="status" aria-live="polite"></p><button id="retry" class="retry" type="button" hidden>Erneut versuchen</button><div id="results" class="grid"></div><button id="more" class="more" type="button" hidden>Mehr anzeigen</button>
     </section>
+    <section id="film-detail" class="film-detail" hidden aria-labelledby="film-title">
+      <button id="film-back" class="text-button" type="button">‹ Zurück zur Liste</button>
+      <div class="film-heading">
+        <img id="film-poster" class="film-poster" alt="" hidden>
+        <div>
+          <h1 id="film-title"></h1>
+          <p id="film-meta" class="film-meta" hidden></p>
+          <div class="film-actions">
+            <button id="film-play" class="film-play" type="button">Auf Fernseher abspielen</button>
+            <button id="film-save" class="film-save" type="button" aria-pressed="false" disabled>Merken</button>
+          </div>
+          <p id="film-save-status" class="film-status" role="status"></p>
+          <p id="film-play-status" class="film-status" role="status"></p>
+        </div>
+      </div>
+      <p id="film-status" class="film-status" role="status"></p>
+      <button id="film-retry" class="retry" type="button" hidden>Details erneut laden</button>
+      <div id="film-synopsis" class="film-description" hidden>
+        <h2>Handlung</h2>
+        <p id="film-description"></p>
+      </div>
+      <div id="film-cast" class="film-cast" hidden>
+        <h2>Besetzung</h2>
+        <ul id="film-people"></ul>
+      </div>
+    </section>
     <section id="failure" class="failure" hidden><h2>Verbindung nicht verfügbar</h2><p id="failure-text">Bitte starte die Verbindung am Fernseher erneut und scanne den neuen Code.</p></section>
   </main>
   <script src="/app.js"></script>

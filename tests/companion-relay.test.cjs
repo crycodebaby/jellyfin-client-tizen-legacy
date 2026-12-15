@@ -97,12 +97,28 @@ test('Gerätenamen sind begrenzt, nur mit gültiger Handy-Berechtigung änderbar
   assert.equal((await request('/api/tv/events', {headers})).json().deviceName, 'iPhone 15');
 }));
 
-test('Ein nicht mehr erreichbares Handy beendet die angezeigte Verbindung', () => { let time=1000; return withRelay(async request => {
- const pair=(await request('/api/pair',post({}))).json();
- await request('/api/claim',post({pairToken:pair.pairToken,deviceName:'iPhone'}));
- time+=61000;
- assert.equal((await request('/api/tv/events',{headers:{authorization:'Bearer '+pair.tvToken}})).status,401);
-}, {now:()=>time}); });
+test('Ein schlafendes iPad bleibt beim aktiven TV gekoppelt und alte Befehle verfallen', () => {
+ let time=1000;
+ return withRelay(async request => {
+   const pair=(await request('/api/pair',post({}))).json();
+   const mobile=(await request('/api/claim',post({pairToken:pair.pairToken,deviceName:'iPad'}))).json().mobileToken;
+   const tvHeaders={authorization:'Bearer '+pair.tvToken};
+   const mobileHeaders={authorization:'Bearer '+mobile};
+   assert.equal((await request('/api/mobile/events',post({type:'play',id:'old',itemId:'movie'},mobile))).status,200);
+   for (let i=0;i<12;i+=1) {
+     time+=45000;
+     const tv=await request('/api/tv/events',{headers:tvHeaders});
+     assert.equal(tv.status,200);
+     assert.equal(tv.json().paired,true);
+     assert.deepEqual(tv.json().events,[]);
+   }
+   assert.equal((await request('/api/mobile/events',{headers:mobileHeaders})).status,200);
+   assert.equal((await request('/api/mobile/events',post({type:'play',id:'new',itemId:'movie'},mobile))).status,200);
+   assert.equal((await request('/api/tv/events',{headers:tvHeaders})).json().events[0].id,'new');
+   await request('/api/tv/close',post({},pair.tvToken));
+   assert.equal((await request('/api/mobile/events',{headers:mobileHeaders})).status,401);
+ }, {now:()=>time});
+});
 
 test('Anmelde-QR koppelt erst nach Jellyfin-Freigabe und TV-Abschluss', async () => {
   const http = require('node:http');

@@ -7,8 +7,9 @@
     return base;
   }
 
-  function create(address) {
+  function create(address, options) {
     var base = normalizeAddress(address);
+    var browser = options && options.browser === true;
     var token = null;
     var userId = null;
     var generation = 0;
@@ -18,8 +19,8 @@
     var quickAuthorized = false;
     var rankedActorCache = null;
 
-    function header(currentToken) {
-      return 'MediaBrowser Client="Smairys%20Mediathek", Device="Samsung%20TV", DeviceId="' + encodeURIComponent(deviceId) + '", Version="0.1.0"' +
+    function header(currentToken, sessionDeviceId) {
+      return 'MediaBrowser Client="Smairys%20Mediathek", Device="' + (browser ? 'Webbrowser' : 'Samsung%20TV') + '", DeviceId="' + encodeURIComponent(sessionDeviceId || deviceId) + '", Version="0.1.0"' +
         (currentToken ? ', Token="' + encodeURIComponent(currentToken) + '"' : '');
     }
 
@@ -211,7 +212,7 @@
     function movieDetails(id, callback) {
       if (!token || !validId(id)) { return failLater(token ? 'arguments' : 'unauthorized', callback); }
       return send({ url: base + '/Users/' + encodeURIComponent(userId) + '/Items/' + encodeURIComponent(id), headers: { Authorization: header(token) } }, function (error, data) {
-        var model, person, i;
+        var model, person, i, directors = {};
         if (error) { callback(error); return; }
         model = movieModel(data);
         if (!model || model.id !== id || (data.People != null && !Array.isArray(data.People))) { callback({ type: 'parse' }); return; }
@@ -220,9 +221,15 @@
           model.resumeSeconds = data.UserData.PlaybackPositionTicks / 10000000;
         }
         model.people = [];
+        model.directors = [];
         for (i = 0; i < (data.People || []).length; i += 1) {
           person = data.People[i];
-          if (!person || person.Type !== 'Actor' || !validId(person.Id) || typeof person.Name !== 'string') { continue; }
+          if (!person || !validId(person.Id) || typeof person.Name !== 'string' || !person.Name.replace(/^\s+|\s+$/g, '')) { continue; }
+          if (person.Type === 'Director' && !directors['d:' + person.Id]) {
+            directors['d:' + person.Id] = true;
+            model.directors.push({ id: person.Id, name: person.Name });
+          }
+          if (person.Type !== 'Actor') { continue; }
           model.people.push({ id: person.Id, name: person.Name, role: typeof person.Role === 'string' ? person.Role : '', imageUrl: imageUrl(person.Id, person.PrimaryImageTag, 240) });
         }
         callback(null, model);
@@ -338,9 +345,9 @@
       if (!token || !validId(parentId) || (type !== 'Season' && type !== 'Episode')) { return failLater(token ? 'arguments' : 'unauthorized', callback); }
       return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&parentId=' + encodeURIComponent(parentId) + '&includeItemTypes=' + type + '&sortBy=IndexNumber,SortName&sortOrder=Ascending&fields=Overview&enableUserData=true', start, limit, false, callback);
     }
-    function actorMovies(id, start, limit, callback) {
+    function actorMovies(id, start, limit, callback, role) {
       if (!token || !validId(id)) { return failLater(token ? 'arguments' : 'unauthorized', callback); }
-      return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=Overview&personTypes=Actor&personIds=' + encodeURIComponent(id), start, limit, false, callback);
+      return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=Overview&personTypes=' + (role === 'Director' ? 'Director' : 'Actor') + '&personIds=' + encodeURIComponent(id), start, limit, false, callback);
     }
     function actorSeries(id, start, limit, callback) {
       if (!token || !validId(id)) { return failLater(token ? 'arguments' : 'unauthorized', callback); }
@@ -359,7 +366,7 @@
     }
     function favorites(start, limit, callback, filter) {
       var played = filter === 'played' ? '&isPlayed=true' : (filter === 'unplayed' ? '&isPlayed=false' : '');
-      return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=Overview&isFavorite=true' + played, start, limit, false, callback);
+      return pageRequest('/Items?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&recursive=true&sortBy=SortName&sortOrder=Ascending&fields=Overview&isFavorite=true&enableUserData=true' + played, start, limit, false, callback);
     }
     function genres(start, limit, callback) {
       return pageRequest('/Genres?userId=' + encodeURIComponent(userId) + '&includeItemTypes=Movie&sortBy=SortName&sortOrder=Ascending', start, limit, true, callback);
@@ -425,7 +432,7 @@
       var active;
       var cancelled = false;
       var profile = {
-        Name: 'Smairys Tizen', MaxStreamingBitrate: 12000000,
+        Name: browser ? 'Smairys Web' : 'Smairys Tizen', MaxStreamingBitrate: 12000000,
         DirectPlayProfiles: [{ Container: 'mp4', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac' }],
         TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: '2', MinSegments: 1 }],
         ContainerProfiles: [], CodecProfiles: [], SubtitleProfiles: []
@@ -436,6 +443,7 @@
       }
       function requestPlayback(selection, done) {
         var body = { UserId: userId, MaxStreamingBitrate: 12000000, DeviceProfile: profile };
+        if (browser) { body.EnableDirectStream = false; }
         if (selection) {
           body.MediaSourceId = selection.sourceId;
           body.AudioStreamIndex = selection.index;
@@ -595,10 +603,10 @@
         body: JSON.stringify({ ItemId: info.itemId, MediaSourceId: info.mediaSourceId, PlaySessionId: info.playSessionId, PlayMethod: info.playMethod, PositionTicks: Math.floor(positionSeconds * 10000000), IsPaused: !!paused, CanSeek: true }) }, callback);
     }
 
-    function logout() {
-      var previousToken = token;
-      var previousHeader = previousToken ? header(previousToken) : null;
-      reset();
+    function logout(savedSession) {
+      var previousToken = savedSession ? savedSession.token : token;
+      var previousHeader = typeof previousToken === 'string' && previousToken ? header(previousToken, savedSession && savedSession.deviceId) : null;
+      if (!savedSession) { reset(); }
       if (previousHeader) {
         root.SMAIRYS_HTTP.request({ method: 'POST', url: base + '/Sessions/Logout', headers: { Authorization: previousHeader }, emptyResponse: true }, function () {});
       }
