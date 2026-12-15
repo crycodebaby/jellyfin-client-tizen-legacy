@@ -34,6 +34,38 @@ test('AVPlay-Adapter ist ES5 und prüft die notwendige API', () => {
   assert.throws(() => window.SMAIRYS_AVPLAY.create({}), /avplay-unavailable/);
 });
 
+test('Tizen-Pufferziel wird nach open und vor prepareAsync gesetzt', () => {
+  const {window, fake} = setup();
+  fake.setBufferingParam = (...args) => fake.calls.push(['buffer', ...args]);
+  window.SMAIRYS_AVPLAY.create(fake, {resumeBufferSeconds:12}).prepare('sample', () => {});
+  assert.deepEqual(fake.calls.slice(0, 2), [
+    ['open', 'sample'],
+    ['buffer', 'PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 12]
+  ]);
+  assert.equal(fake.prepares.length, 1);
+  fake.setBufferingParam = () => { throw new Error('unsupported'); };
+  window.SMAIRYS_AVPLAY.create(fake, {resumeBufferSeconds:12}).prepare('sample', () => {});
+  assert.equal(fake.prepares.length, 2, 'Fehlende native Unterstützung blockiert die Wiedergabe nicht');
+});
+
+test('Neo hält Position und Dauer während eines ausstehenden Sprungs ohne native Abfragen', () => {
+  const {window, fake} = setup();
+  const adapter = window.SMAIRYS_AVPLAY.create(fake, {guardSeekTime:true});
+  adapter.prepare('sample', () => {});
+  fake.prepares[0].ok();
+  assert.equal(adapter.getPosition(), 1.5);
+  let nativeReads = 0;
+  fake.getCurrentTime = () => { nativeReads++; return 5000; };
+  fake.getDuration = () => { nativeReads++; return 16000; };
+  adapter.seek(5, 1);
+  assert.equal(adapter.getPosition(), 1.5);
+  assert.equal(adapter.getDuration(), 12);
+  assert.equal(nativeReads, 0);
+  fake.seeks[0].ok();
+  assert.equal(adapter.getPosition(), 5);
+  assert.equal(adapter.getDuration(), 16);
+});
+
 test('Stop während einer Suche schließt AVPlay erst nach dem Suchrückruf', () => {
   const {fake, controller} = setup();
   controller.load('test'); fake.prepares[0].ok();

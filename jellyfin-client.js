@@ -426,11 +426,13 @@
     }
 
     // A conservative starting profile; actual codec support still requires TV testing.
-    function playbackInfo(itemId, callback, selection) {
+    function playbackInfo(itemId, callback, selection, settings) {
       var revision = generation;
       var timer;
       var active;
       var cancelled = false;
+      var forceHls = settings && settings.forceHls === true;
+      var canRetry = settings && settings.retryTransient === true && !selection;
       var profile = {
         Name: browser ? 'Smairys Web' : 'Smairys Tizen', MaxStreamingBitrate: 12000000,
         DirectPlayProfiles: [{ Container: 'mp4', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac' }],
@@ -444,6 +446,7 @@
       function requestPlayback(selection, done) {
         var body = { UserId: userId, MaxStreamingBitrate: 12000000, DeviceProfile: profile };
         if (browser) { body.EnableDirectStream = false; }
+        if (forceHls) { body.EnableDirectPlay = false; body.EnableDirectStream = false; }
         if (selection) {
           body.MediaSourceId = selection.sourceId;
           body.AudioStreamIndex = selection.index;
@@ -473,7 +476,7 @@
         for (i = 0; i < data.MediaSources.length; i += 1) {
           source = data.MediaSources[i];
           if (!source || typeof source.Id !== 'string' || !source.Id || source.RequiresOpening || (requiredSource && source.Id !== requiredSource)) { continue; }
-          if (!requiredSource && source.SupportsDirectPlay === true) {
+          if (!requiredSource && !forceHls && source.SupportsDirectPlay === true) {
             method = 'DirectPlay';
             url = base + '/Videos/' + encodeURIComponent(itemId) + '/stream?static=true&mediaSourceId=' + encodeURIComponent(source.Id) + '&playSessionId=' + encodeURIComponent(data.PlaySessionId) + '&ApiKey=' + encodeURIComponent(token);
             break;
@@ -535,14 +538,26 @@
         }
         return result;
       }
-      active = requestPlayback(selection || null, function (error, data) {
+      function handlePlayback(error, data) {
+        if (cancelled || revision !== generation) {
+          if (!cancelled && error && error.type === 'unauthorized') { callback(error); }
+          return;
+        }
+        if (canRetry && error && (error.type === 'network' || error.type === 'timeout' ||
+            (error.type === 'http' && (error.status === 408 || error.status === 502 || error.status === 503 || error.status === 504)))) {
+          canRetry = false;
+          timer = root.setTimeout(function () {
+            if (cancelled || revision !== generation) { return; }
+            active = requestPlayback(null, handlePlayback);
+          }, 500);
+          return;
+        }
         var initial = parsePlayback(error, data, selection ? selection.sourceId : null);
         var streams;
         var stream;
         var language;
         var index = null;
         var i;
-        if (cancelled) { return; }
         if (initial.error) { callback(initial.error); return; }
         if (selection) {
           if (initial.source.DefaultAudioStreamIndex !== selection.index) { callback({ type: 'playback-unavailable' }); return; }
@@ -572,8 +587,13 @@
           selected.info.audioStreamIndex = index;
           callback(null, selected.info);
         });
-      });
-      return { abort: function () { cancelled = true; if (active) { active.abort(); } } };
+      }
+      active = requestPlayback(selection || null, handlePlayback);
+      return { abort: function () {
+        cancelled = true;
+        if (timer !== undefined) { root.clearTimeout(timer); }
+        if (active) { active.abort(); }
+      } };
     }
 
     function selectAudio(itemId, mediaSourceId, index, callback) {

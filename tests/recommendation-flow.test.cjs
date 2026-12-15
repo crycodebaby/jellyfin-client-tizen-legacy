@@ -13,9 +13,11 @@ const { chromium } = require('playwright');
 const { openRecommendationInbox } = require('../companion/recommendation-inbox.cjs');
 const { createRecommendationServer } = require('../companion/recommendation-service.cjs');
 const { jellyfinAvailable, startJellyfinFixture } = require('./recommendation-jellyfin-fixture.cjs');
+const { runtimeDefaults } = require('../scripts/device-runtime-defaults.cjs');
 const realJellyfin = process.env.SMAIRYS_TEST_REAL_JELLYFIN === '1';
 const main = path.resolve(__dirname, '..');
 const runtimeRoot = process.env.SMAIRYS_TEST_TV_RUNTIME || main;
+const tvTarget = process.env.SMAIRYS_TV_TARGET || 'legacy';
 const { root: project, runtimeFiles } = require(path.join(runtimeRoot, 'scripts', 'runtime-files.cjs'));
 
 const command = process.env.SMAIRYS_TEST_OPENSSL || 'openssl';
@@ -141,7 +143,8 @@ test('Filmvorschläge erreichen ausgeschaltete und aktive TV-Sitzungen über den
     await fs.copyFile(path.join(project, file), target);
   }
   await fs.writeFile(path.join(directory, 'widget/device-defaults.js'),
-    'window.SMAIRYS_DEVICE_DEFAULTS = ' + JSON.stringify({ recommendations: { url: endpoint, mediaServer } }) + ';');
+    runtimeDefaults('window.SMAIRYS_DEVICE_DEFAULTS = ' + JSON.stringify({ recommendations: { url: endpoint, mediaServer } }) + ';',
+      { target: tvTarget }));
   const target = pathToFileURL(path.join(directory, 'widget/index.html')).href + '?preview=1';
   browser = await chromium.launch({ args: ['--disable-gpu', '--ignore-certificate-errors-spki-list=' + spki] });
 
@@ -204,7 +207,7 @@ test('Filmvorschläge erreichen ausgeschaltete und aktive TV-Sitzungen über den
   const acknowledgement = receivedBy.waitForResponse(response => response.url() === endpoint + '/api/recommendations/acknowledge' &&
     response.request().method() === 'POST' && response.status() === 200);
   await receivedBy.evaluate(() => window.demoReady());
-  if (await receivedBy.evaluate(() => !!window.SMAIRYS_MEASUREMENT)) {
+  if (tvTarget === 'tizen9') {
     await receivedBy.getByText('Video wird gestartet …', { exact: true }).waitFor();
     assert.equal(inbox.listForRecipient('test-jellyfin', accounts[1].id)[0].acknowledgedAt, null);
   }

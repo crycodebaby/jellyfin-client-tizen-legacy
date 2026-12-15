@@ -10,13 +10,13 @@ Zielgerät ist Samsung UE65KU6099 mit Tizen 2.4 und WebKit r152340. TV-Laufzeit:
 
 ## Lokaler Stand der TV-Oberfläche
 
-Tizen 2.4 und Tizen 9 verwenden dieselbe horizontale Navigation, dieselben Ränder und dieselben Fokuswege. Die Oberfläche bleibt auf einer 1920 × 1080 großen ES5-kompatiblen Bühne. Für den neueren Fernseher gibt es einen separaten Build mit den dort erprobten AVPlay-Puffergrenzen, Startwiederholungen und der Player-Ladeanzeige. Start und Suche zeigen die Position in Filmreihen waagerecht. Katalog, Merkliste, Sammlungen und Filmografien zeigen weitere Reihen senkrecht am Rand. Beim Nachladen bleibt die aktuelle Karte sichtbar und fokussiert. Fokuswege stehen in den [Fokus-Maps](TV_FOCUS_MAPS.md). Geräteabnahme aus Sitzabstand steht aus.
+Tizen 2.4 und Tizen 9 verwenden ab 0.1.73 denselben ES5-Quellbaum. Für den Neo QLED aktiviert das Buildprofil `tizen9` die passenden AVPlay-Puffergrenzen, den Wiederanlauf und die Player-Ladeanzeige. Das Standardprofil `legacy` bleibt für Tizen 2.4. Beide Builds verwenden dieselbe horizontale Navigation auf der 1920 × 1080 großen Bühne. Fokuswege stehen in den [Fokus-Maps](TV_FOCUS_MAPS.md). [Buildprofile](TIZEN_BUILD.md) · [Neo-Player](TIZEN_9_PLAYER.md)
 
 Der lokale Tizen-2.4-Arbeitsstand hält Start, Filme und die zuletzt geöffnete Vorschau kurz im Speicher. Verborgene Poster werden später geladen. Der Wiedergabebericht fasst wartende Zwischenstände zusammen. Regeln, Quellstellen und Messgrenzen stehen in [TV-Performance und Datenfluss](TV_PERFORMANCE.md).
 
 ## Aktueller Freigabestand
 
-- Tizen 2.4 verwendet das Manifest 0.1.71. Signierte Pilotpakete mit Filmvorschlägen wurden auf beiden Legacy-Zielgeräten installiert. Für Tizen 9 ist 0.1.72 im Zweig `tizen-9` der installierte Pilotstand. Installationen, TLS-Prüfungen und offene Geräteabnahmen stehen in der [Gerätehistorie](TIZEN_BUILD.md).
+- Der gemeinsame Quellstand verwendet das Manifest 0.1.73. Installiert wurden zuletzt signierte Pilotpakete 0.1.71 auf beiden Legacy-TVs und 0.1.72 auf Tizen 9. Der gemeinsame Stand wird separat gebaut und abgenommen. [Gerätehistorie](TIZEN_BUILD.md)
 - Filmvorschläge haben einen eigenen HTTPS-Dienst mit SQLite. Die TV-Transporte wurden auf den Zielgeräten geprüft. Versand und Wiedergabe mit Familienprofilen bleiben eine eigene Abnahme. [Filmvorschläge](TV_FILMVORSCHLAEGE.md)
 - Die Web-App ist lokal startbar. Ein aktuell laufender Dienst und privater Fernzugriff sind getrennt zu prüfen. [Web-App](WEB_APP.md)
 - Direktwiedergabe und HLS verwenden denselben Ablauf zum Fortsetzen. HLS-Sprünge und Tonwechsel brauchen Prüfungen mit echten Medien. Das Legacy-Geräteprofil bleibt auf MP4/H.264/AAC mit 12 Mbit/s begrenzt.

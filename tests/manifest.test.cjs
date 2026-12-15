@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DOMParser } = require('@xmldom/xmldom');
 const { validateManifest } = require('../scripts/check-project.cjs');
+const { runtimeDefaults, runtimeDirectoryName } = require('../scripts/device-runtime-defaults.cjs');
 const source = fs.readFileSync(path.join(__dirname, '..', 'config.xml'), 'utf8');
 const tizen = 'http://tizen.org/ns/widgets';
 const widgets = 'http://www.w3.org/ns/widgets';
@@ -15,6 +16,16 @@ function node(document, namespace, name) { return document.getElementsByTagNameN
 
 test('Das Projektmanifest erfüllt die lokalen Mindestanforderungen', () => {
   assert.doesNotThrow(() => validateManifest(documentForTest()));
+});
+
+test('Beide TV-Buildprofile teilen das Manifest und haben getrennte Buildziele', () => {
+  const defaults = fs.readFileSync(path.join(__dirname, '..', 'device-defaults.js'), 'utf8');
+  assert.equal(runtimeDefaults(defaults, { target: 'legacy' }), defaults);
+  assert.match(runtimeDefaults(defaults, { target: 'tizen9' }), /tvTarget = "tizen9"/);
+  assert.equal(runtimeDirectoryName('legacy'), 'runtime');
+  assert.equal(runtimeDirectoryName('tizen9'), 'runtime-tizen9');
+  assert.throws(() => runtimeDefaults(defaults, { target: 'legacy', measurementFile: 'unused' }), /Tizen-9-Profil/);
+  assert.throws(() => runtimeDirectoryName('../somewhere'), /Unbekannt/);
 });
 
 test('Falsches TV-Profil, inkonsistente App-ID und deaktivierte Hardwaretasten werden erkannt', () => {

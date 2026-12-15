@@ -11,6 +11,11 @@
 .motion-full .modal-panel.is-opening { -webkit-animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; }
 .motion-full .movie-retry[aria-busy="true"] .action-symbol { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-full .orbit.is-visible { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
+.motion-full .player-loading span { -webkit-animation: smairys-player-loading 1450ms ease-in-out infinite; animation: smairys-player-loading 1450ms ease-in-out infinite; }
+.motion-full .player-loading span:nth-child(2) { -webkit-animation-delay: 150ms; animation-delay: 150ms; }
+.motion-full .player-loading span:nth-child(3) { -webkit-animation-delay: 300ms; animation-delay: 300ms; }
+@-webkit-keyframes smairys-player-loading { 0%, 64%, 100% { opacity: .47; -webkit-transform: scale(.76); } 32% { opacity: 1; -webkit-transform: scale(1.06); } }
+@keyframes smairys-player-loading { 0%, 64%, 100% { opacity: .47; transform: scale(.76); } 32% { opacity: 1; transform: scale(1.06); } }
 .motion-full #recommendation-play[aria-busy="true"] .recommendation-spinner { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-full #recommendation-play.is-focused:not([aria-busy="true"]) svg { -webkit-animation: recommendation-cue 140ms ease-out; animation: recommendation-cue 140ms ease-out; }
 @-webkit-keyframes recommendation-cue { 50% { -webkit-transform: translateX(4px); } }

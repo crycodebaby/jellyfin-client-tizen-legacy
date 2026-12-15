@@ -2,6 +2,11 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.73 · Gemeinsame Tizen-Laufzeit
+
+- Tizen 2.4 und Tizen 9 werden aus demselben Quellbaum gebaut. Das Neo-Profil behält Nachpufferziel, Startüberwachung, zusammengefasste Sprünge und den alternativen HLS-Start.
+- Beide Profile nutzen die gemeinsame Navigation, Filmvorschläge und Wiedergabeberichte. Die Geräteabnahme des gemeinsamen Stands steht aus.
+
 ## 0.1.71 · Tizen 2.4
 
 - Auf beiden Legacy-TVs steht der Filmvorschlag-Pilot über den per HTTPS erreichbaren Heimdienst zur Nutzerprüfung bereit.

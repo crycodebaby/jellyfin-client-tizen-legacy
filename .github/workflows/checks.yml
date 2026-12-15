@@ -37,5 +37,9 @@ jobs:
         run: npm run test:web
       - name: Filmvorschläge prüfen
         run: npm run test:recommendations
+      - name: Filmvorschläge mit dem Tizen-9-Profil prüfen
+        env:
+          SMAIRYS_TV_TARGET: tizen9
+        run: node --test tests/recommendation-flow.test.cjs
       - name: Veröffentlichte Historie prüfen
         run: npm run check:public -- HEAD

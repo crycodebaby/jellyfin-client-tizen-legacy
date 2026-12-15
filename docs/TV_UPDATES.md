@@ -2,6 +2,8 @@
 
 Smairys fragt einen separaten Windows-Dienst nach freigegebenen App-Versionen. Der Dienst nutzt die vorhandene Apps2Samsung-CLI und das Signaturprofil des Zielgeräts. Jellyfin bleibt für Bibliothek und Wiedergabedaten zuständig. Die TV-Versionsprüfung benötigt keine Jellyfin-Sitzung.
 
+Der Ein-Klick-Dienst veröffentlicht derzeit das neutrale Legacy-Paket. Installiere den Tizen-9-Build mit seinem eigenen Profil gezielt per Apps2Samsung. Für zwei verschiedene Pakete mit derselben Version braucht der Dienst getrennte Freigabemanifeste. Die Einrichtung dafür steht aus. [Buildprofile](TIZEN_BUILD.md)
+
 ## Einmalige Einrichtung
 
 1. Eine feste Zuordnung der lokalen IPv4-Adressen im Router einrichten. Der Update-Dienst bindet an die private LAN-Adresse des PCs. Nur die gekoppelten TVs benötigen Zugriff auf seinen Port. Entwicklermodus und Host-PC-Adresse wie bei bisherigen WGT-Installationen einrichten.

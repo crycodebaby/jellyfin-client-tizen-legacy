@@ -13,7 +13,7 @@ const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const item = { id, senderName: 'Konto A', acknowledged: false,
   film: { id: movie.Id, title: movie.Name, year: movie.ProductionYear, posterTag: null } };
 
-async function withApp(t, initialInbox, { viewport = { width: 1920, height: 1080 }, motion = 'reduced', contacts = [contact], featureMovie = movie } = {}) {
+async function withApp(t, initialInbox, { viewport = { width: 1920, height: 1080 }, motion = 'reduced', contacts = [contact], featureMovie = movie, tvTarget = 'legacy' } = {}) {
   const server = createPreviewServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -36,7 +36,7 @@ async function withApp(t, initialInbox, { viewport = { width: 1920, height: 1080
     } };
   }, motion);
   await page.route('**/device-defaults.js', route => route.fulfill({ contentType: 'application/javascript', body:
-    'window.SMAIRYS_DEVICE_DEFAULTS = ' + JSON.stringify({ recommendations: { url: 'https://smairys.test', mediaServer: base } }) + ';' }));
+    'window.SMAIRYS_DEVICE_DEFAULTS = ' + JSON.stringify({ tvTarget, recommendations: { url: 'https://smairys.test', mediaServer: base } }) + ';' }));
   await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'test-token', User: { Id: 'test-account', Name: 'Konto B' } } }));
   await page.route('**/Items?*', route => route.fulfill({ json: { Items: [featureMovie], StartIndex: 0, TotalRecordCount: 1 } }));
   await page.route('**/Users/test-account/Items/' + movie.Id, route => route.fulfill({ json: { ...featureMovie, RunTimeTicks: 1200000000 } }));
@@ -121,8 +121,8 @@ test('TV-App bestätigt Versand erst nach bewusstem Auswählen und stellt den Fi
   assert.deepEqual(errors, []);
 });
 
-test('TV-App fokussiert Schließen und quittiert einen Film erst bei bestätigtem Player-Start', async t => {
-  const { page, calls, errors } = await withApp(t, true);
+for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': TV-App quittiert einen Film erst bei bestätigtem Player-Start', async t => {
+  const { page, calls, errors } = await withApp(t, true, { tvTarget });
   await page.locator('#recommendation-close:focus').waitFor();
   assert.equal(await page.locator('#recommendation-sender').textContent(), 'Konto A');
   assert.equal(await page.locator('#recommendation-no-poster').isVisible(), true);
@@ -138,7 +138,7 @@ test('TV-App fokussiert Schließen und quittiert einen Film erst bei bestätigte
   await page.waitForFunction(() => window.demoReady);
   assert.equal(calls.filter(call => call.type === 'acknowledge').length, 0);
   await page.evaluate(() => window.demoReady());
-  if (await page.evaluate(() => !!window.SMAIRYS_MEASUREMENT)) {
+  if (tvTarget === 'tizen9') {
     // Modern AVPlay must show an advancing clock before the recommendation is confirmed.
     await page.getByText('Video wird gestartet …', { exact: true }).waitFor();
     assert.equal(calls.filter(call => call.type === 'acknowledge').length, 0);

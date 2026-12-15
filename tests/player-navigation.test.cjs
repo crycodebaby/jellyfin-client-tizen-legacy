@@ -5,26 +5,34 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { createPreviewServer } = require('../scripts/preview.cjs');
 
-test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
-  const server = createPreviewServer();
+for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
+  const server = createPreviewServer({ tvTarget });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true, args: ['--disable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
   const calls = [];
+  let sourceFailures = 0;
+  let detailFailures = 0;
+  let detailRequests = 0;
   page.on('pageerror', (error) => errors.push(error.message));
   try {
-    await page.addInitScript(() => {
+    await page.addInitScript((target) => {
       window.avplayTest = { state: 'NONE', selections: [], current: 1, position: 12000,
         open() { this.state = 'IDLE'; }, close() { this.state = 'NONE'; }, stop() { this.state = 'IDLE'; }, setListener(listener) { this.listener = listener; }, setDisplayRect() {},
         prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; }, pause() { this.state = 'PAUSED'; }, seekTo(ms, ok) { this.seeks = (this.seeks || 0) + 1; this.listener.onbufferingstart(); this.pendingSeek = () => { this.position = ms; ok(); }; },
         getState() { return this.state; }, getCurrentTime() { return this.position; }, getDuration() { return 120000; },
+        setBufferingParam(...args) { this.bufferingParam = args; },
         getTotalTrackInfo() { return [{ type: 'AUDIO', index: 0, extra_info: '{"language":"deu"}' }, { type: 'AUDIO', index: 1, extra_info: '{"language":"eng"}' }, { type: 'TEXT', index: 2, extra_info: '{"track_lang":"de"}' }]; },
         getCurrentStreamInfo() { return [{type:'AUDIO',index:this.current,extra_info:'{}'}]; },
         setSelectTrack(type,index) { this.selections.push({type,index}); if (type === 'AUDIO') this.current = index; }
       }; window.webapis = { avplay: window.avplayTest };
-    });
+      if (target === 'tizen9') {
+        let tick = 0;
+        setInterval(() => { const av = window.avplayTest; if (av.state === "PLAYING" && !av.freezeClock) { tick += 100; av.listener.oncurrentplaytime(av.position + tick); } }, 30);
+      }
+    }, tvTarget);
     await page.route('**/Users/AuthenticateByName', async (route) => {
       const request = route.request();
       calls.push({ path: 'login', auth: request.headers().authorization, body: request.postDataJSON() });
@@ -39,11 +47,21 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: items, StartIndex: start, TotalRecordCount: 8 }) });
     });
     await page.route('**/Sessions/Logout', async (route) => { calls.push({ path: 'logout', auth: route.request().headers().authorization }); await route.fulfill({ status: 204, body: '' }); });
-    await page.route('**/Users/mock-user/Items/movie-5', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } }) }));
-    await page.route('**/Items/*/PlaybackInfo', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true }] }) }));
+    await page.route('**/Users/mock-user/Items/movie-5', async (route) => {
+      detailRequests++;
+      if (detailFailures > 0) { detailFailures--; await route.abort('connectionreset'); return; }
+      await route.fulfill({ json: { Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } } });
+    });
+    await page.route('**/Items/*/PlaybackInfo', async (route) => {
+      if (sourceFailures > 0) { sourceFailures--; await route.abort('connectionreset'); return; }
+      const hls = route.request().postDataJSON().EnableDirectPlay === false;
+      const source = hls ? { Id:'source', SupportsTranscoding:true, TranscodingUrl:'/Videos/movie-5/master.m3u8' } : { Id:'source', SupportsDirectPlay:true };
+      await route.fulfill({ json: { PlaySessionId: 'session', MediaSources: [source] } });
+    });
     await page.route('**/Sessions/Playing**', async (route) => { calls.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() }); await route.fulfill({ status: 204, body: '' }); });
     await page.route('**/Items/*/Images/**', async (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="720"><rect width="480" height="720" fill="#53433a"/></svg>' }));
     await page.goto(base + '/?preview=1', { waitUntil: 'load' });
+    assert.equal(await page.locator('#detail-test-hls').isVisible(), false);
     await page.locator('#profile-button').click();
     await page.locator('#settings-open').click();
     await page.locator('#server-url').fill(base);
@@ -65,8 +83,13 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.equal(calls.find((call) => call.path === 'items').limit, 20);
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#detail-title').textContent(), 'Film 5');
+    await page.locator('#save-button[aria-disabled="false"]').waitFor();
+    const detailsBeforeStart = detailRequests;
     await page.locator('#play-button').click();
     await page.waitForFunction(() => window.avplayTest.pendingSeek);
+    assert.equal(detailRequests, detailsBeforeStart + (tvTarget === 'tizen9' ? 0 : 1));
+    assert.deepEqual(await page.evaluate(() => window.avplayTest.bufferingParam || null),
+      tvTarget === 'tizen9' ? ['PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 12] : null);
     await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
     await page.waitForFunction(() => document.getElementById('player-status').textContent === 'Wiedergabe');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-toggle');
@@ -145,6 +168,75 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.equal(await page.locator('#player-view').isVisible(), false);
     assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
 
+    if (tvTarget === 'tizen9') {
+      await page.locator('#play-button').click();
+      await page.waitForFunction(() => window.avplayTest.seeks === 6);
+      await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+      await page.locator('#player-forward').click({clickCount:3});
+      await page.waitForFunction(() => window.avplayTest.seeks === 7);
+      assert.equal(await page.locator('#player-elapsed').textContent(), '00:01:00');
+      await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+      await page.waitForFunction(() => window.avplayTest.seeks === 8);
+      await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+      assert.equal(await page.evaluate(() => window.avplayTest.position), 60000);
+      assert.equal(await page.evaluate(() => window.avplayTest.seeks), 8, 'Drei Eingaben ergeben maximal zwei native Sprünge');
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => {
+        const timer = window.setTimeout;
+        window.setTimeout = (callback, delay) => timer(callback, delay === 24000 ? 120 : delay);
+        const normalPrepare = window.avplayTest.prepareAsync;
+        window.avplayTest.prepareAsync = function () { this.prepareAsync = normalPrepare; };
+      });
+      await page.locator('#play-button').click();
+      await page.getByRole('button', {name:'Alternativ starten'}).waitFor();
+      assert.equal(await page.locator('#player-status').textContent(), 'Video startet nicht.');
+      const detailsBeforeFallback = detailRequests;
+      sourceFailures = 2;
+      const fallback = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo') && request.postDataJSON().EnableDirectPlay === false);
+      await page.keyboard.press('Enter');
+      assert.equal((await fallback).postDataJSON().EnableDirectStream, false);
+      await page.getByText('Verbindung zu Jellyfin unterbrochen.', {exact:true}).waitFor();
+      const retryHls = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo'));
+      await page.getByRole('button', {name:'Erneut versuchen'}).click();
+      assert.equal((await retryHls).postDataJSON().EnableDirectPlay, false, 'Ein erneuter Versuch bleibt bei HLS');
+      await page.waitForFunction(() => window.avplayTest.seeks === 9);
+      assert.equal(detailRequests, detailsBeforeFallback, 'Quellenwechsel und Neuversuch verwenden die vorhandenen Filmdaten');
+      await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+      await page.keyboard.press('Escape');
+      sourceFailures = 2;
+      detailFailures = 1;
+      const detailsBeforeRetry = detailRequests;
+      await page.locator('#play-button').click();
+      await page.getByText('Verbindung zu Jellyfin unterbrochen.', {exact:true}).waitFor();
+      assert.equal(detailRequests, detailsBeforeRetry + 2, 'Eine unterbrochene Filmdatenabfrage wird einmal wiederholt');
+      assert.equal(sourceFailures, 0);
+      await page.getByRole('button', {name:'Erneut versuchen'}).click();
+      await page.waitForFunction(() => window.avplayTest.seeks === 10);
+      await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+      assert.equal(await page.evaluate(() => window.avplayTest.position), 30000, 'Fehlgeschlagene Quellenabfrage erhält den Fortsetzpunkt');
+
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => {
+        const timer = window.setTimeout;
+        window.setTimeout = (callback, delay) => timer(callback, delay === 10000 ? 600 : delay);
+        window.avplayTest.freezeClock = true;
+      });
+      await page.locator('#play-button').click();
+      await page.waitForFunction(() => window.avplayTest.seeks === 11);
+      await page.evaluate(() => {
+        const av = window.avplayTest;
+        av.pendingSeek();
+        av.listener.onbufferingcomplete();
+        av.listener.oncurrentplaytime(30000);
+        av.listener.oncurrentplaytime(30000);
+      });
+      assert.equal(await page.locator('#player-status').textContent(), 'Video wird gestartet …');
+      assert.equal(await page.locator('#player-loading').isVisible(), true);
+      assert.deepEqual(await page.locator('#player-loading span').evaluateAll(elements => elements.map(element => getComputedStyle(element).animationIterationCount)), ['infinite', 'infinite', 'infinite']);
+      await page.getByRole('button', {name:'Alternativ starten'}).waitFor();
+      assert.equal(await page.locator('#player-loading').isVisible(), false);
+      return;
+    }
     await page.evaluate(() => {
       window.avplayTest.getDuration = () => 1200000;
       const now = Date.now;

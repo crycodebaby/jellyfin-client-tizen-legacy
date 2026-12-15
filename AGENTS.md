@@ -23,6 +23,7 @@ For visual or remote-navigation work, also read the project design skill in `SKI
 ## Fixed project constraints
 
 - Target: Samsung UE65KU6099, Tizen 2.4.0, WebKit r152340.
+- Build Tizen 2.4 and Tizen 9 from this workspace using the `legacy` and `tizen9` targets. Keep shared features here and isolate Neo AVPlay behavior behind the build profile. See [Tizen builds](docs/TIZEN_BUILD.md).
 - Keep runtime JavaScript ES5-compatible unless the target TV proves a newer feature works.
 - Avoid frameworks, bundlers, runtime CDNs, and unverified browser APIs.
 - Jellyfin is the single source of truth for users, libraries, metadata, and media.

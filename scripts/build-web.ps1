@@ -1,6 +1,8 @@
 param(
   [Parameter(Mandatory = $true)]
-  [string]$TizenCliPath
+  [string]$TizenCliPath,
+  [ValidateSet('legacy', 'tizen9')]
+  [string]$Target = 'legacy'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,19 +32,21 @@ if ($sdkValues['TIZEN_SDK_INSTALLED_PATH'] -ine $sdkRoot.TrimEnd('\') -or -not $
   throw 'SDK- und Datenpfad müssen zur isolierten CLI gehören.'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $sdkValues['JDK_PATH'] 'bin\java.exe') -PathType Leaf)) { throw 'Das konfigurierte JDK ist nicht verfügbar.' }
-$environmentNames = @('TIZEN_HOME', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')
+$environmentNames = @('TIZEN_HOME', 'SMAIRYS_TV_TARGET', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')
 $previousEnvironment = @{}
 foreach ($name in $environmentNames) { $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 
 Push-Location $projectRoot
 try {
   [Environment]::SetEnvironmentVariable('TIZEN_HOME', $sdkRoot, 'Process')
-  foreach ($name in $environmentNames | Where-Object { $_ -ne 'TIZEN_HOME' }) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+  $env:SMAIRYS_TV_TARGET = $Target.ToLowerInvariant()
+  foreach ($name in @('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS')) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   & npm.cmd run check
   if ($LASTEXITCODE -ne 0) { throw 'Projektprüfung fehlgeschlagen.' }
   & npm.cmd run prepare:tizen
   if ($LASTEXITCODE -ne 0) { throw 'Laufzeitvorbereitung fehlgeschlagen.' }
-  & $cli build-web -- (Join-Path $projectRoot '.build\runtime')
+  $runtime = if ($Target -eq 'tizen9') { '.build\runtime-tizen9' } else { '.build\runtime' }
+  & $cli build-web -- (Join-Path $projectRoot $runtime)
   if ($LASTEXITCODE -ne 0) { throw 'Tizen-Web-Build fehlgeschlagen.' }
   & node (Join-Path $PSScriptRoot 'verify-web-build.cjs')
   if ($LASTEXITCODE -ne 0) { throw 'Prüfung des Build-Ergebnisses fehlgeschlagen.' }

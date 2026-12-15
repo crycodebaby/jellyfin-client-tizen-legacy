@@ -339,6 +339,53 @@ test('Wiedergabeinfo bietet kontrollierte Direkt- und Transcoding-Quellen', () =
   assert.equal(result.error.type, 'playback-unavailable');
 });
 
+test('Eine flüchtig fehlgeschlagene Quellenabfrage wird einmal wiederholt und lässt sich abbrechen', (t) => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {api, requests} = setup();
+  const client = api.create('http://example.invalid');
+  authenticate(client, requests);
+  let result;
+  const receive = (error, info) => { result = {error, info}; };
+  client.playbackInfo('film', receive, null, {retryTransient:true});
+  requests[1].callback({type:'timeout'});
+  assert.equal(result, undefined);
+  t.mock.timers.tick(500);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[2].options.body, requests[1].options.body);
+  requests[2].callback({type:'network'});
+  t.mock.timers.tick(500);
+  assert.equal(result.error.type, 'network');
+  assert.equal(requests.length, 3);
+  result = undefined;
+  const handle = client.playbackInfo('film', receive, null, {retryTransient:true});
+  requests[3].callback({type:'http',status:503});
+  handle.abort();
+  t.mock.timers.tick(500);
+  assert.equal(requests.length, 4);
+  assert.equal(result, undefined);
+  client.playbackInfo('film', receive, null, {retryTransient:true});
+  requests[4].callback({type:'http',status:403});
+  assert.equal(result.error.status, 403);
+  t.mock.timers.tick(500);
+  assert.equal(requests.length, 5);
+});
+
+test('Ein alternativer Start fordert HLS an und überspringt Direktquellen', () => {
+  const {api, requests} = setup();
+  const client = api.create('http://example.invalid');
+  authenticate(client, requests);
+  let result;
+  client.playbackInfo('film', (error, info) => { result = {error, info}; }, null, {forceHls:true});
+  const body = JSON.parse(requests[1].options.body);
+  assert.equal(body.EnableDirectPlay, false);
+  assert.equal(body.EnableDirectStream, false);
+  requests[1].callback(null, {PlaySessionId:'session', MediaSources:[
+    {Id:'source', SupportsDirectPlay:true, SupportsTranscoding:true, TranscodingUrl:'/Videos/film/master.m3u8'}
+  ]});
+  assert.equal(result.error, null);
+  assert.equal(result.info.playMethod, 'Transcode');
+});
+
 test('Transcoding bevorzugt deutsche Tonspur mit zugehöriger Quelle und sicherem Rückfall', () => {
   const { api, requests } = setup();
   const client = api.create('http://example.invalid');

@@ -2,6 +2,18 @@
 
 Für aktuelle Funktionen gilt der [Projektkontext](PROJECT_CONTEXT.md). Änderungen pro Version stehen im [Versionsverlauf](../CHANGELOG.md). Private Adressen, Gerätekennungen, Zertifikate, Protokolle und WGTs bleiben lokal.
 
+## Zwei Buildprofile aus einem Quellbaum
+
+Führe beide Builds im Hauptarbeitsbaum aus. `-Target legacy` ist der Standard für Tizen 2.4. `-Target tizen9` ergänzt die Neo-Einstellungen in den Geräte-Defaults. Beide Profile verwenden dasselbe Manifest, dieselbe App-ID und dieselben Laufzeitdateien.
+
+```powershell
+$cli = (Resolve-Path .build/tizen-6-cli/tools/ide/bin/tizen.bat).Path
+./scripts/build-web.ps1 -TizenCliPath $cli -Target legacy
+./scripts/build-web.ps1 -TizenCliPath $cli -Target tizen9
+```
+
+Die geprüften Ausgaben liegen unter `.build/runtime/.buildResult` und `.build/runtime-tizen9/.buildResult`. Für eine lokale Neo-Vorschau kann man `SMAIRYS_TV_TARGET=tizen9` für den Prozess setzen und `npm run preview` ausführen. Installation und Wiedergabe am Fernseher folgen als eigene Prüfungen. Die frühere Tizen-9-Installation bleibt im folgenden Verlauf dokumentiert. [Neo-Player](TIZEN_9_PLAYER.md)
+
 ## Quellstand und Nachweise
 
 | Version | Web-Build | Installation und Start | Nutzerabnahme |

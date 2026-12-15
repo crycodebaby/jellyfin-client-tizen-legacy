@@ -426,6 +426,9 @@ button { cursor: pointer; }
 #player-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; }
 .player-controls { position: absolute; left: 0; right: 0; bottom: 0; padding: 80px 90px 65px; background: -webkit-linear-gradient(top, transparent, rgba(0,0,0,.9)); background: linear-gradient(to bottom, transparent, rgba(0,0,0,.9)); }
 .player-controls h2 { width: 770px; max-height: 100px; overflow: hidden; margin: 0; color: #fff; font-size: 40px; line-height: 1.2; word-wrap: break-word; }
+.player-loading { width: 89px; height: 34px; border: 1px solid #554135; border-radius: 20px; background: #271e1a; text-align: center; line-height: 31px; font-size: 0; }
+.player-loading[hidden] { display: none; }
+.player-loading span { display: inline-block; vertical-align: middle; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; background: #ffc58c; }
 .player-controls p { margin: 15px 0; color: #ddd; font-size: 24px; }
 .player-buttons { margin-top: 22px; }
 .player-buttons .action-button { padding: 0 17px; }

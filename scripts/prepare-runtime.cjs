@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
-const { privateRuntimeSettings, runtimeDefaults } = require('./device-runtime-defaults.cjs');
+const { privateRuntimeSettings, runtimeDefaults, runtimeDirectoryName } = require('./device-runtime-defaults.cjs');
 const build = path.join(root, '.build');
 
 if (fs.existsSync(build) && fs.lstatSync(build).isSymbolicLink()) {
@@ -15,7 +15,9 @@ const buildReal = fs.realpathSync(build);
 if (!buildReal.startsWith(rootReal + path.sep)) {
   throw new Error('Der Build-Ordner liegt außerhalb des Projekts.');
 }
-const target = path.join(buildReal, 'runtime');
+const settings = privateRuntimeSettings();
+const defaults = runtimeDefaults(fs.readFileSync(path.join(root, 'device-defaults.js'), 'utf8'), settings);
+const target = path.join(buildReal, runtimeDirectoryName(settings.target));
 if (fs.existsSync(target) && fs.lstatSync(target).isSymbolicLink()) {
   throw new Error('Das Build-Ziel darf kein symbolischer Link sein.');
 }
@@ -27,10 +29,6 @@ for (const relative of runtimeFiles()) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.copyFileSync(source, destination);
 }
-const settings = privateRuntimeSettings();
-if (settings.pairingFile || settings.recommendationsFile) {
-  const destination = path.join(target, 'device-defaults.js');
-  fs.writeFileSync(destination, runtimeDefaults(fs.readFileSync(destination, 'utf8'), settings));
-}
+fs.writeFileSync(path.join(target, 'device-defaults.js'), defaults);
 console.log(`Tizen-Laufzeitdateien vorbereitet: ${target}`);
 console.log('Die Paketierung und Signierung mit Tizen CLI sind noch erforderlich.');
