@@ -12,7 +12,7 @@ test('Seriensuche öffnet Staffeln und Episoden und kehrt sicher zurück', async
   const requests = [];
   try {
     await page.route('**/device-defaults.js', route => route.fulfill({contentType:'application/javascript',body:'window.SMAIRYS_DEVICE_DEFAULTS={enableSeries:true};'}));
-    await page.addInitScript(() => { window.webapis = { avplay: { state: 'NONE', open() { this.state = 'IDLE'; }, close() { this.state = 'NONE'; }, stop() { this.state = 'IDLE'; }, setListener() {}, setDisplayRect() {}, prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, seekTo(ms, ok) { setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; }, pause() { this.state = 'PAUSED'; }, getState() { return this.state; }, getCurrentTime() { return 1000; }, getDuration() { return 120000; }, getTotalTrackInfo() { return []; }, getCurrentStreamInfo() { return []; } } }; });
+    await page.addInitScript(() => { window.webapis = { avplay: { state: 'NONE', open() { this.state = 'IDLE'; }, close() { this.state = 'NONE'; }, stop() { this.state = 'IDLE'; }, setListener(listener) { this.listener = listener; }, setDisplayRect() {}, prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, seekTo(ms, ok) { setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; setTimeout(() => { if (this.state !== 'PLAYING') return; const now = this.getCurrentTime(); this.listener.oncurrentplaytime(now); this.listener.oncurrentplaytime(now + 100); }, 30); }, pause() { this.state = 'PAUSED'; }, getState() { return this.state; }, getCurrentTime() { return 1000; }, getDuration() { return 120000; }, getTotalTrackInfo() { return []; }, getCurrentStreamInfo() { return []; } } }; });
     await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user', Name: 'Test' } } }));
     await page.route('**/Users/user/Items/episode1', route => route.fulfill({ json: { Id: 'episode1', Name: 'Episode 1', People: [] } }));
     await page.route('**/Items/episode1/PlaybackInfo', route => route.fulfill({ json: { PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true }] } }));
@@ -39,7 +39,7 @@ test('Seriensuche öffnet Staffeln und Episoden und kehrt sicher zurück', async
     assert.equal(await page.locator('#detail-title').textContent(), 'Episode 1');
     await page.locator('#play-button').click();
     await page.waitForFunction(() => document.getElementById('player-status').textContent !== 'Wird geladen …', null, { timeout: 5000 });
-    assert.equal(await page.locator('#player-status').textContent(), 'Wiedergabe');
+    await page.getByText('Wiedergabe', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
     await page.locator('[data-season-id="season1"]').waitFor();

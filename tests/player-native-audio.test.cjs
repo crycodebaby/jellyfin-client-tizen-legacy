@@ -24,6 +24,8 @@ test('DirectPlay ordnet Jellyfin- und AVPlay-Spuren sicher zu', async () => {
         getCurrentStreamInfo() { return [{type:'AUDIO',index:this.current,extra_info:'{}'}]; },
         setSelectTrack(type,index) { this.selections.push({type,index}); if (this.selections.length === 1) throw new Error('initial selection failed'); if (type === 'AUDIO') this.current = index; }
       }; window.webapis = { avplay: window.avplayTest };
+      let tick = 0;
+      setInterval(() => { const av = window.avplayTest; if (av.state === "PLAYING" && !av.freezeClock) { tick += 100; av.listener.oncurrentplaytime(av.position + tick); } }, 30);
     });
     await page.route('**/Users/AuthenticateByName', async (route) => {
       const request = route.request();

@@ -80,7 +80,7 @@
         oncurrentplaytime: function (milliseconds) {
           if (session === generation && typeof milliseconds === 'number' && isFinite(milliseconds) && milliseconds >= 0) {
             lastPosition = milliseconds / 1000;
-            if (options && typeof options.onTime === 'function') { options.onTime(); }
+            if (options && typeof options.onTime === 'function') { options.onTime(milliseconds); }
           }
         },
         onsubtitlechange: function (duration, text, data3, data4) {

@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
-const { pairedDefaults } = require('./update-pairing.cjs');
+const { privateRuntimeSettings, runtimeDefaults } = require('./device-runtime-defaults.cjs');
 const { measuredDefaults } = require('./playback-probe.cjs');
 const build = path.join(root, '.build');
 
@@ -28,10 +28,10 @@ for (const relative of runtimeFiles()) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.copyFileSync(source, destination);
 }
-const pairingFile = process.env.SMAIRYS_UPDATE_PAIRING;
-if (pairingFile) {
+const settings = privateRuntimeSettings();
+if (settings.pairingFile || settings.recommendationsFile) {
   const destination = path.join(target, 'device-defaults.js');
-  fs.writeFileSync(destination, pairedDefaults(fs.readFileSync(destination, 'utf8'), pairingFile));
+  fs.writeFileSync(destination, runtimeDefaults(fs.readFileSync(destination, 'utf8'), settings));
 }
 const measurementFile = process.env.SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG;
 if (measurementFile) {

@@ -14,6 +14,8 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
   const errors = [];
   const calls = [];
   let sourceFailures = 0;
+  let detailFailures = 0;
+  let detailRequests = 0;
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.addInitScript(() => {
@@ -25,6 +27,8 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
         getCurrentStreamInfo() { return [{type:'AUDIO',index:this.current,extra_info:'{}'}]; },
         setSelectTrack(type,index) { this.selections.push({type,index}); if (type === 'AUDIO') this.current = index; }
       }; window.webapis = { avplay: window.avplayTest };
+      let tick = 0;
+      setInterval(() => { const av = window.avplayTest; if (av.state === "PLAYING" && !av.freezeClock) { tick += 100; av.listener.oncurrentplaytime(av.position + tick); } }, 30);
     });
     await page.route('**/Users/AuthenticateByName', async (route) => {
       const request = route.request();
@@ -40,7 +44,11 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Items: items, StartIndex: start, TotalRecordCount: 8 }) });
     });
     await page.route('**/Sessions/Logout', async (route) => { calls.push({ path: 'logout', auth: route.request().headers().authorization }); await route.fulfill({ status: 204, body: '' }); });
-    await page.route('**/Users/mock-user/Items/movie-5', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } }) }));
+    await page.route('**/Users/mock-user/Items/movie-5', async (route) => {
+      detailRequests++;
+      if (detailFailures > 0) { detailFailures--; await route.abort('connectionreset'); return; }
+      await route.fulfill({ json: { Id: 'movie-5', Name: 'Film 5', RunTimeTicks: 1200000000, UserData: { PlaybackPositionTicks: 300000000 } } });
+    });
     await page.route('**/Items/*/PlaybackInfo', async (route) => {
       if (sourceFailures > 0) { sourceFailures--; await route.abort('connectionreset'); return; }
       const hls = route.request().postDataJSON().EnableDirectPlay === false;
@@ -64,6 +72,7 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.match(calls[1].auth, /Token="mock-token"/);
     assert.equal(await page.locator('#auth-password').inputValue(), '');
     await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
@@ -128,6 +137,8 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.ok(timelineBounds.x > controlsBounds.x + 750, 'Zeitleiste rechts neben den Aktionen');
     await page.screenshot({ path: '.build/player-hud-current.png', style: '#player-video { visibility: hidden; }' });
     await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
+    await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'clip-entry');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
@@ -142,6 +153,7 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     assert.equal(await page.locator('#clip-entry').isVisible(), false);
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator('#player-exit').isVisible(), true);
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'player-toggle');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
     await page.keyboard.press('Enter');
@@ -161,27 +173,58 @@ test('Player-Navigation folgt horizontalen Tasten und OK springt', async () => {
     await page.keyboard.press('Escape');
     await page.evaluate(() => {
       const timer = window.setTimeout;
-      window.setTimeout = (callback, delay) => timer(callback, delay === 18000 ? 120 : delay);
+      window.setTimeout = (callback, delay) => timer(callback, delay === 24000 ? 120 : delay);
       const normalPrepare = window.avplayTest.prepareAsync;
       window.avplayTest.prepareAsync = function () { this.prepareAsync = normalPrepare; };
     });
     await page.locator('#play-button').click();
     await page.getByRole('button', {name:'Alternativ starten'}).waitFor();
     assert.equal(await page.locator('#player-status').textContent(), 'Video startet nicht.');
+    const detailsBeforeFallback = detailRequests;
+    sourceFailures = 2;
     const fallback = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo') && request.postDataJSON().EnableDirectPlay === false);
     await page.keyboard.press('Enter');
     assert.equal((await fallback).postDataJSON().EnableDirectStream, false);
+    await page.getByText('Verbindung zu Jellyfin unterbrochen.', {exact:true}).waitFor();
+    const retryHls = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo'));
+    await page.getByRole('button', {name:'Erneut versuchen'}).click();
+    assert.equal((await retryHls).postDataJSON().EnableDirectPlay, false, 'Ein erneuter Versuch bleibt bei HLS');
     await page.waitForFunction(() => window.avplayTest.seeks === 9);
+    assert.equal(detailRequests, detailsBeforeFallback, 'Quellenwechsel und Neuversuch verwenden die vorhandenen Filmdaten');
     await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
     await page.keyboard.press('Escape');
     sourceFailures = 2;
+    detailFailures = 1;
+    const detailsBeforeRetry = detailRequests;
     await page.locator('#play-button').click();
     await page.getByText('Verbindung zu Jellyfin unterbrochen.', {exact:true}).waitFor();
+    assert.equal(detailRequests, detailsBeforeRetry + 2, 'Eine unterbrochene Filmdatenabfrage wird einmal wiederholt');
     assert.equal(sourceFailures, 0);
     await page.getByRole('button', {name:'Erneut versuchen'}).click();
     await page.waitForFunction(() => window.avplayTest.seeks === 10);
     await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
     assert.equal(await page.evaluate(() => window.avplayTest.position), 30000, 'Fehlgeschlagene Quellenabfrage erhält den Fortsetzpunkt');
+
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const timer = window.setTimeout;
+      window.setTimeout = (callback, delay) => timer(callback, delay === 10000 ? 600 : delay);
+      window.avplayTest.freezeClock = true;
+    });
+    await page.locator('#play-button').click();
+    await page.waitForFunction(() => window.avplayTest.seeks === 11);
+    await page.evaluate(() => {
+      const av = window.avplayTest;
+      av.pendingSeek();
+      av.listener.onbufferingcomplete();
+      av.listener.oncurrentplaytime(30000);
+      av.listener.oncurrentplaytime(30000);
+    });
+    assert.equal(await page.locator('#player-status').textContent(), 'Video wird gestartet …');
+    assert.equal(await page.locator('#player-loading').isVisible(), true);
+    assert.deepEqual(await page.locator('#player-loading span').evaluateAll(elements => elements.map(element => getComputedStyle(element).animationIterationCount)), ['infinite', 'infinite', 'infinite']);
+    await page.getByRole('button', {name:'Alternativ starten'}).waitFor();
+    assert.equal(await page.locator('#player-loading').isVisible(), false);
   } finally {
     await page.close();
     await browser.close();

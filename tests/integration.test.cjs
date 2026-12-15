@@ -5,6 +5,96 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { createPreviewServer } = require('../scripts/preview.cjs');
 
+test('Regie-Credits öffnen die richtige Filmografie und stellen den Credit-Fokus wieder her', async () => {
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const movie = { Id: 'film', Name: 'Eine außergewöhnlich lange Filmgeschichte mit zwei überraschenden Wendungen', Overview: 'Eine lange Handlung. '.repeat(50), ProductionYear: 2025 };
+  const credits = [
+    { Id: 'a', Name: 'Alexandra Beispiel von der Küste', Type: 'Director' },
+    { Id: 'b', Name: 'Beatrix Maria Aurelia von Norden und zu den südlichen Inseln und dem südwestlichen Archipel', Type: 'Director' },
+    { Id: 'c', Name: 'Chris Beispiel mit einem langen Doppelnamen', Type: 'Director' }
+  ];
+  const filmographies = [];
+  try {
+    await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json: { AccessToken: 'token', User: { Id: 'user' } } }));
+    await page.route('**/Items?*', route => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has('personIds')) { filmographies.push([query.get('personIds'), query.get('personTypes')]); }
+      const items = query.get('personIds') === 'b' ? [] : [movie];
+      return route.fulfill({ json: { Items: items, StartIndex: 0, TotalRecordCount: items.length } });
+    });
+    await page.route('**/Users/user/Items/film', route => route.fulfill({ json: {
+      ...movie, People: [...credits, credits[2], { ...credits[2], Type: 'Actor', Role: 'Gast' }]
+    } }));
+    await page.route('**/Users/user/Items/c', route => route.fulfill({ json: { Id: 'c', Name: credits[2].Name } }));
+    await page.route('**/Users/user/Items/b', route => route.fulfill({ json: { Id: 'b', Name: credits[1].Name } }));
+    await page.goto(base + '/?preview=1');
+    await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
+    await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
+    await page.locator('#auth-open').click(); await page.locator('#auth-user').fill('Test');
+    await page.locator('#auth-password').fill('test-password'); await page.locator('#auth-submit').click();
+    await page.locator('[data-page="filme"]').click();
+    await page.locator('#section-cards [data-movie-id="film"]').click();
+    await page.locator('#detail-directors').waitFor();
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+    assert.equal(await page.locator('.director-credit').count(), 3);
+    assert.equal(await page.locator('#cast-list .cast-card').count(), 1);
+    assert.equal(await page.locator('#detail-director-next').isVisible(), true);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('#detail-director-name').textContent(), credits[1].Name);
+    const nameBounds = await page.locator('#detail-director-name').boundingBox();
+    const castBounds = await page.locator('.detail-cast').boundingBox();
+    assert.ok(nameBounds.y + nameBounds.height < castBounds.y);
+    await page.screenshot({ path: '.build/director-long-name-review.png' });
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'c');
+    const strip = await page.locator('#detail-director-list').boundingBox();
+    const selected = await page.locator('.director-credit:focus').boundingBox();
+    const actions = await page.locator('.detail-copy .modal-actions').boundingBox();
+    assert.ok(selected.x >= strip.x && selected.x + selected.width <= strip.x + strip.width + 1);
+    assert.ok(selected.y + selected.height < actions.y, 'Regie und Hauptaktionen überlappen nicht');
+    assert.equal(await page.locator('#detail-director-prev').isVisible(), true);
+    assert.equal(await page.locator('#detail-director-next').isVisible(), false);
+    await page.screenshot({ path: '.build/director-preview-review.png' });
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Filme unter dieser Regie' }).waitFor();
+    await page.locator('#section-cards [data-movie-id="film"]').waitFor();
+    assert.deepEqual(filmographies.at(-1), ['c', 'Director']);
+    await page.locator('#section-cards [data-movie-id="film"]').click();
+    await page.locator('#cast-list [data-actor-id="c"]').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'In deiner Mediathek' }).waitFor();
+    await page.locator('#section-cards [data-movie-id="film"]').waitFor();
+    assert.deepEqual(filmographies.at(-1), ['c', 'Actor']);
+    await page.keyboard.press('Escape');
+    await page.locator('#cast-list [data-actor-id="c"]:focus').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('heading', { name: 'Filme unter dieser Regie' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.director-credit[data-actor-id="c"]:focus').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await page.getByText('Keine Regiefilme in deiner Mediathek.', { exact: true }).waitFor();
+    assert.deepEqual(filmographies.at(-1), ['b', 'Director']);
+    await page.keyboard.press('Escape');
+    await page.locator('.director-credit[data-actor-id="b"]:focus').waitFor();
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+    await page.locator('#cast-list [data-actor-id="c"]:focus').waitFor();
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'In deiner Mediathek' }).waitFor();
+    await page.locator('#section-cards [data-movie-id="film"]').waitFor();
+    assert.deepEqual(filmographies.at(-1), ['c', 'Actor']);
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Profilstatus und Einstellungen sind mit wenigen Fernbedienungstasten erreichbar', async () => {
   const server = createPreviewServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -48,7 +138,7 @@ test('Oberfläche, HTTP-Transport und Jellyfin-Client arbeiten mit API-Testantwo
     await page.addInitScript(() => {
       window.avplayTest = { state: 'NONE', selections: [], current: 1, position: 12000,
         open() { this.state = 'IDLE'; }, close() { this.state = 'NONE'; }, stop() { this.state = 'IDLE'; }, setListener(listener) { this.listener = listener; }, setDisplayRect() {},
-        prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; }, pause() { this.state = 'PAUSED'; }, seekTo(ms, ok) { this.position = ms; setTimeout(ok, 0); },
+        prepareAsync(ok) { this.state = 'READY'; setTimeout(ok, 0); }, play() { this.state = 'PLAYING'; setTimeout(() => { if (this.state !== 'PLAYING') return; const now = this.getCurrentTime(); this.listener.oncurrentplaytime(now); this.listener.oncurrentplaytime(now + 100); }, 30); }, pause() { this.state = 'PAUSED'; }, seekTo(ms, ok) { this.position = ms; setTimeout(ok, 0); },
         getState() { return this.state; }, getCurrentTime() { return this.position; }, getDuration() { return 120000; },
         getTotalTrackInfo() { return [{ type: 'AUDIO', index: 0, extra_info: '{"language":"deu"}' }, { type: 'AUDIO', index: 1, extra_info: '{"language":"eng"}' }, { type: 'TEXT', index: 2, extra_info: '{"track_lang":"de"}' }]; },
         getCurrentStreamInfo() { return [{type:'AUDIO',index:this.current,extra_info:'{}'}]; },
@@ -87,7 +177,7 @@ test('Oberfläche, HTTP-Transport und Jellyfin-Client arbeiten mit API-Testantwo
     assert.match(calls[0].auth, /^MediaBrowser /);
     assert.match(calls[1].auth, /Token="mock-token"/);
     assert.equal(await page.locator('#auth-password').inputValue(), '');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
@@ -275,7 +365,9 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     const emptyBounds = await emptyWatchlist.boundingBox();
     assert.ok(emptyBounds.y >= watchlistTitle.y + watchlistTitle.height && emptyBounds.y + emptyBounds.height < 540,
       'Der Leerzustand liegt vollständig in der oberen Bildschirmhälfte');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'watchlist-browse');
+    await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'favorites-filter');
     await page.keyboard.press('Enter');
     await page.getByText('Keine ungesehenen Filme auf deiner Merkliste.', { exact: true }).waitFor();
@@ -302,7 +394,7 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     assert.equal(await page.locator('#cast-status').textContent(), '');
     assert.equal(await page.locator('#cast-prev').isVisible(), false);
     assert.equal(await page.locator('#cast-next').isVisible(), true);
-    assert.equal(await page.locator('#cast-remaining').textContent(), '+7');
+    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 7');
     const lastCard = await page.locator('#cast-list .cast-card').last().boundingBox();
     const nextArrow = await page.locator('#cast-next').boundingBox();
     assert.ok(nextArrow.x > lastCard.x + lastCard.width);
@@ -319,21 +411,23 @@ test('Besetzung, Merkliste und Schauspielersuche arbeiten mit Jellyfin zusammen'
     assert.equal(await page.locator('#cast-focused-name').textContent(), people[4].Name);
     const castName = await page.locator('#cast-focused-name').boundingBox();
     const castRemaining = await page.locator('#cast-remaining').boundingBox();
-    assert.ok(castName.y >= castRemaining.y + castRemaining.height);
+    assert.ok(castName.y + castName.height <= castRemaining.y || castName.y >= castRemaining.y + castRemaining.height, 'Name und Restanzahl überlappen nicht');
+    const firstPoster = await page.locator('#cast-list .cast-portrait').first().boundingBox();
+    assert.ok(castName.y + castName.height <= firstPoster.y, 'Der vollständige Name steht oberhalb der Porträts');
     assert.ok(castName.y + castName.height < panelBounds.y + panelBounds.height, 'Voller Name bleibt im Dialog sichtbar: ' + JSON.stringify({ castName, panelBounds }));
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-6');
     assert.equal(await page.locator('#cast-focused-name').isVisible(), false);
     assert.equal(await page.locator('#cast-prev').isVisible(), true);
     assert.equal(await page.locator('#cast-next').isVisible(), true);
-    assert.equal(await page.locator('#cast-remaining').textContent(), '+2');
+    assert.equal(await page.locator('#cast-remaining').textContent(), 'Noch 2');
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-5');
     for (let index = 0; index < 8; index += 1) { await page.keyboard.press('ArrowRight'); }
     assert.equal(await page.locator(':focus').getAttribute('data-actor-id'), 'person-12');
     assert.equal(await page.locator('#cast-list .cast-card').count(), 2);
     assert.equal(await page.locator('#cast-next').isVisible(), false);
-    assert.equal(await page.locator('#cast-remaining').textContent(), '');
+    assert.equal(await page.locator('#cast-remaining').textContent(), 'Ende');
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
     await page.keyboard.press('ArrowDown');
@@ -516,7 +610,7 @@ test('Sammlung nach Schauspieler filtern und zurücksetzen', async () => {
     await page.waitForFunction(()=>document.getElementById('collection-actor-filter').textContent==='Schauspieler: Alex'); await page.locator('[data-movie-id="movie-2"]').first().waitFor(); assert.equal(await page.locator('[data-movie-id="movie-1"]').count(),0); assert.ok(requests.some(x=>x.parent==='collection-1' && x.actor==='person-1' && x.genres==='g1,g2')); 
     await page.locator('#collection-actor-filter').click(); await page.locator('#collection-actor-clear').click(); await page.locator('[data-movie-id="movie-1"]').first().waitFor(); assert.equal(await page.locator('#collection-actor-filter').textContent(),'Schauspieler: Alle');
     await page.locator('#collection-actor-filter').click(); await page.locator('#collection-actor-search').fill('Niemand'); await page.locator('[data-action="collection-actor-select"]').waitFor(); await page.locator('[data-action="collection-actor-select"]').click(); await page.getByText('Keine Filme gefunden.',{exact:true}).waitFor();
-    await page.locator('[data-page="sammlungen"]').focus(); await page.keyboard.press('ArrowRight'); assert.equal(await page.locator(':focus').getAttribute('id'),'collection-actor-filter');
+    await page.locator('[data-page="sammlungen"]').focus(); await page.keyboard.press('ArrowDown'); assert.equal(await page.locator(':focus').getAttribute('id'),'genre-filter'); await page.keyboard.press('ArrowRight'); assert.equal(await page.locator(':focus').getAttribute('id'),'collection-actor-filter');
   } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });
 test('Entdecken zählt Filme über mehrere Seiten und behält den Fokus beim Schauspielerblättern', async () => {

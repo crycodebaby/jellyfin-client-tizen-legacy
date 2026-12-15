@@ -33,5 +33,7 @@ jobs:
           echo "SMAIRYS_QR_PYTHON=/usr/bin/python3" >> "$GITHUB_ENV"
       - name: Quellcode und Vorschau prüfen
         run: npm test
+      - name: Filmvorschläge auf dem TV prüfen
+        run: npm run test:recommendations
       - name: Veröffentlichte Historie prüfen
         run: npm run check:public -- HEAD

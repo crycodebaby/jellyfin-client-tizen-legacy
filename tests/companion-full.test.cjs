@@ -13,7 +13,7 @@ test('TV-Profil und Handy tauschen Filme und einen Wiedergabewunsch aus', async 
  const tvUrl=`http://127.0.0.1:${preview.address().port}`;
  const browser=await chromium.launch({headless:true}); const tv=await browser.newPage({viewport:{width:1920,height:1080}}); const phone=await browser.newPage({viewport:{width:390,height:844}}); let pairToken='', pairCalls=0;
  try {
-  await tv.addInitScript(()=>{window.webapis={avplay:{state:'NONE',open(){this.state='IDLE'},close(){this.state='NONE'},stop(){this.state='IDLE'},setListener(){},setDisplayRect(){},prepareAsync(ok){this.state='READY';setTimeout(ok,0)},play(){this.state='PLAYING'},pause(){this.state='PAUSED'},seekTo(ms,ok){setTimeout(ok,0)},getState(){return this.state},getCurrentTime(){return 1000},getDuration(){return 120000},getTotalTrackInfo(){return []},getCurrentStreamInfo(){return []}}};});
+  await tv.addInitScript(()=>{window.webapis={avplay:{state:'NONE',open(){this.state='IDLE'},close(){this.state='NONE'},stop(){this.state='IDLE'},setListener(listener){this.listener=listener},setDisplayRect(){},prepareAsync(ok){this.state='READY';setTimeout(ok,0)},play(){this.state='PLAYING';setTimeout(()=>{if(this.state!=='PLAYING')return;const now=this.getCurrentTime();this.listener.oncurrentplaytime(now);this.listener.oncurrentplaytime(now+100)},30)},pause(){this.state='PAUSED'},seekTo(ms,ok){setTimeout(ok,0)},getState(){return this.state},getCurrentTime(){return 1000},getDuration(){return 120000},getTotalTrackInfo(){return []},getCurrentStreamInfo(){return []}}};});
   await tv.route('http://127.0.0.1:8787/**', async route=>{
     const request=route.request(), url=request.url();
     if(url.endsWith('/api/pair') && ++pairCalls === 1) return route.abort('connectionrefused');

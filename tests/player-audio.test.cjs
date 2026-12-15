@@ -24,6 +24,8 @@ test('Server-Tonwechsel verhandelt vor Neustart und bewahrt den Fortschritt', as
         getCurrentStreamInfo() { return [{type:'AUDIO',index:this.current,extra_info:'{}'}]; },
         setSelectTrack(type,index) { this.selections.push({type,index}); if (type === 'AUDIO') this.current = index; }
       }; window.webapis = { avplay: window.avplayTest };
+      let tick = 0;
+      setInterval(() => { const av = window.avplayTest; if (av.state === "PLAYING" && !av.freezeClock) { tick += 100; av.listener.oncurrentplaytime(av.position + tick); } }, 30);
     });
     await page.route('**/Users/AuthenticateByName', async (route) => {
       const request = route.request();

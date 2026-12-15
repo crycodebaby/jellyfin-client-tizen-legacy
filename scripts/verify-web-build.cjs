@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { root, runtimeFiles } = require('./runtime-files.cjs');
-const { pairedDefaults } = require('./update-pairing.cjs');
+const { privateRuntimeSettings, runtimeDefaults } = require('./device-runtime-defaults.cjs');
 const { measuredDefaults } = require('./playback-probe.cjs');
 const build = path.join(root, '.build');
 const runtime = path.join(build, 'runtime');
@@ -34,11 +34,12 @@ const actual = filesAt(result).sort();
 if (JSON.stringify(expected) !== JSON.stringify(actual)) {
   throw new Error('Build-Ergebnis enthält fehlende oder zusätzliche Dateien.');
 }
+const settings = privateRuntimeSettings();
 for (const file of expected) {
   const digest = (content) => crypto.createHash('sha256').update(content).digest('hex');
   const source = fs.readFileSync(path.join(root, file));
-  let expectedContent = file === 'device-defaults.js' && process.env.SMAIRYS_UPDATE_PAIRING
-    ? pairedDefaults(source.toString('utf8'), process.env.SMAIRYS_UPDATE_PAIRING) : source;
+  let expectedContent = file === 'device-defaults.js' && (settings.pairingFile || settings.recommendationsFile)
+    ? runtimeDefaults(source.toString('utf8'), settings) : source;
   if (file === 'device-defaults.js' && process.env.SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG) {
     expectedContent = measuredDefaults(expectedContent.toString('utf8'), process.env.SMAIRYS_PLAYBACK_MEASUREMENT_CONFIG);
   }

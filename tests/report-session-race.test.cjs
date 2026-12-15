@@ -15,8 +15,8 @@ test('Abmeldung bei ausstehendem Bericht blockiert keine neue Wiedergabe', async
   const reports = [];
   try {
     await page.addInitScript(() => {
-      window.webapis = { avplay: { open() {}, close() {}, stop() {}, setListener() {}, setDisplayRect() {},
-        prepareAsync(ok) { setTimeout(ok, 0); }, play() {}, pause() {}, seekTo(ms, ok) { ok(); },
+      window.webapis = { avplay: { open() {}, close() {}, stop() {}, setListener(listener) { this.listener = listener; }, setDisplayRect() {},
+        prepareAsync(ok) { setTimeout(ok, 0); }, play() { setTimeout(() => { this.listener.oncurrentplaytime(0); this.listener.oncurrentplaytime(100); }, 20); }, pause() {}, seekTo(ms, ok) { ok(); },
         getCurrentTime() { return 30000; }, getDuration() { return 120000; } } };
     });
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"AccessToken":"token","User":{"Id":"user"}}' }));

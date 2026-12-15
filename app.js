@@ -85,6 +85,7 @@
   var peopleRevision = 0;
   var peopleTimer = null;
   var searchActorId = '';
+  var searchPersonRole = '';
   var actorSeriesTotal = null, actorMovieCount = null;
   var searchMode = 'movies';
   var searchActorRequest = null;
@@ -106,6 +107,7 @@
   var collectionOrigin = null;
   var collectionFocusPending = false;
   var castRestoreId = '';
+  var castRestoreRole = '';
   var peopleStart = 0;
   var peopleTotal = 0;
   var movieRevision = 0;
@@ -133,10 +135,13 @@
   var playerResumeSeekStarted = false;
   var playerReportsSuppressed = false;
   var playerLoadDeadline = null, playerRetry = null;
+  var playerClockDeadline = null, playerAwaitingClock = false;
+  var playerDetails = null, playerForceHls = false;
   var playerSeekTarget = null, playerNextSeek = null;
   var playerTrackMenu = '';
   var playerTrackChoices = [];
   var seekDirection = 1, seekRate = 0, seekRunTimer = null, seekWaitingSince = 0;
+  var timelineSeekHold = null;
   var clipSelection = null, clipOriginalPosition = 0, clipRestorePending = false, clipSeekTimer = null, clipSeekPending = false, clipSeekDirty = false, clipRequest = null, clipListRevision = 0, playerIsClip = false;
   var clipJobTimer = null, clipJobRequest = null, clipJobItem = '', clipJobId = '', clipJobCount = 0, clipJobErrors = 0;
   var clipCreateRequest = null;
@@ -364,7 +369,13 @@
 
   function handleVisibility() {
     var now = new Date().getTime();
+    if (recommendations) { recommendations.visibility(); }
     if (document.hidden || document.webkitHidden) {
+      timelineSeekHold = null;
+      if (recommendationQueue) { recommendationQueue.reset(); }
+      if (recommendationView) {
+        closeRecommendationView(true);
+      }
       if (hiddenSince === null) { hiddenSince = now; }
       interruptIntro();
       if (modal === 'welcome') { closeWelcome(); }
@@ -752,6 +763,7 @@
 
   function setMotion(mode, persist) {
     var app = document.getElementById('app');
+    var playerView = document.getElementById('player-view');
     var choices = document.querySelectorAll('[data-action="motion"]');
     var i;
     if (mode !== 'full' && mode !== 'reduced' && mode !== 'off') { mode = 'reduced'; }
@@ -760,6 +772,10 @@
     removeClass(app, 'motion-reduced');
     removeClass(app, 'motion-off');
     addClass(app, 'motion-' + mode);
+    removeClass(playerView, 'motion-full');
+    removeClass(playerView, 'motion-reduced');
+    removeClass(playerView, 'motion-off');
+    addClass(playerView, 'motion-' + mode);
     for (i = 0; i < choices.length; i += 1) {
       choices[i].setAttribute('aria-pressed', choices[i].getAttribute('data-mode') === mode ? 'true' : 'false');
     }
@@ -809,8 +825,16 @@
     pressed = null;
   }
 
+  var headerReturnFocus = null;
+
   function focusElement(element) {
+    if (element && element.getAttribute('data-zone') === 'nav' && focused &&
+        focused.getAttribute('data-zone') !== 'nav' && document.getElementById('main-content').contains(focused) &&
+        !hasClass(focused, 'profile-button') && focused.id !== 'app-update') {
+      headerReturnFocus = focused;
+    }
     if (!element) { return; }
+    if (page === 'start' && !modal) { setHomeRecentExpanded(element.getAttribute('data-zone') === 'home-recent'); }
     if (page === 'start' && element.getAttribute('data-zone') === 'home-shortcuts') {
       document.getElementById('home-latest-section').style.display = 'none';
     }
@@ -826,15 +850,28 @@
         castRole = element.querySelector('.cast-role');
       }
       if (castName && castName.scrollHeight > castName.clientHeight) { castCaption = castName.textContent; }
-      if (castRole && castRole.scrollWidth > castRole.clientWidth) { castCaption += (castCaption ? ' · ' : '') + castRole.textContent; }
+      if (castRole && (castRole.scrollHeight > castRole.clientHeight || castRole.scrollWidth > castRole.clientWidth)) { castCaption += (castCaption ? ' · ' : '') + castRole.textContent; }
       document.getElementById('cast-focused-name').textContent = castCaption;
+      var creditName = document.getElementById('detail-director-name');
+      creditName.textContent = '';
+      if (hasClass(element, 'director-credit')) {
+        var credits = element.parentNode;
+        if (element.scrollWidth > element.clientWidth) { creditName.textContent = element.textContent; }
+        if (element.offsetLeft < credits.scrollLeft) { credits.scrollLeft = element.offsetLeft; }
+        else if (element.offsetLeft + element.offsetWidth > credits.scrollLeft + credits.clientWidth) {
+          credits.scrollLeft = element.offsetLeft + element.offsetWidth - credits.clientWidth;
+        }
+      }
     }
     focused = element;
     var homeLibrary = page === 'start' ? document.getElementById('home-library') : null;
     var homeOffset = homeLibrary ? homeScrollOffset(homeLibrary, element) : 0;
     addClass(element, 'is-focused');
     element.focus();
+    if (modal === 'detail') { updateDirectorEdges(); }
     if (homeLibrary && homeLibrary.scrollTop !== homeOffset) { homeLibrary.scrollTop = homeOffset; }
+    var movieGrid = document.getElementById('section-cards');
+    if (hasClass(movieGrid, 'movie-grid') && movieGrid.scrollTop) { movieGrid.scrollTop = 0; }
     // Hidden overflow can still be scrolled by focus, moving fixed TV dialogs off-screen.
     document.getElementById('app').scrollTop = 0;
     document.getElementById('app').scrollLeft = 0;
@@ -849,11 +886,13 @@
   }
 
   function nearestHorizontal(origin, targets) {
-    var bounds = origin.getBoundingClientRect();
+    var anchor = hasClass(origin, 'search-film-wide') ? origin.querySelector('.poster') : origin;
+    var bounds = anchor.getBoundingClientRect();
     var center = (bounds.left + bounds.right) / 2;
     var nearest = null, distance = Infinity, i, gap;
     for (i = 0; i < targets.length; i += 1) {
-      bounds = targets[i].getBoundingClientRect();
+      anchor = hasClass(targets[i], 'search-film-wide') ? targets[i].querySelector('.poster') : targets[i];
+      bounds = anchor.getBoundingClientRect();
       gap = Math.abs((bounds.left + bounds.right) / 2 - center);
       if (gap < distance) { nearest = targets[i]; distance = gap; }
     }
@@ -883,7 +922,7 @@
     if (page === 'sammlungen' && collectionId && (selectedGenres.length || collectionActorId)) { return jellyfin.filterMovies(start, limit, callback, { parentId: collectionId, actorId: collectionActorId, genreIds: selectedGenres }); }
     if (page === 'sammlungen') { return collectionId ? jellyfin.collectionMovies(collectionId, start, limit, callback) : jellyfin.collections(start, limit, callback); }
     if (page === 'merkliste') { return jellyfin.favorites(start, limit, callback, favoriteFilter); }
-    if (page === 'suche' && searchActorId) { return jellyfin.actorMovies(searchActorId, start, limit, callback); }
+    if (page === 'suche' && searchActorId) { return jellyfin.actorMovies(searchActorId, start, limit, callback, searchPersonRole); }
     return jellyfin.movies(start, limit, callback);
   }
 
@@ -959,7 +998,7 @@
     if (diagnostics) { diagnostics.record('cards-dom', diagnostics.now() - started, indexes.length); }
   }
 
-  function appendCardMetadata(card, item, showStatus) {
+  function appendCardMetadata(card, item, showStatus, watchedIconOnly) {
     var metadata, label, track, progress, percent = 0;
     if (!item.year && !showStatus) { return; }
     metadata = document.createElement('span');
@@ -975,8 +1014,9 @@
     if (item.isPlayed) {
       addClass(card, 'is-watched');
       label = document.createElement('span');
-      label.className = 'home-played';
-      label.textContent = 'Gesehen';
+      label.className = watchedIconOnly ? 'home-played watchlist-watched' : 'home-played';
+      if (watchedIconOnly) { label.setAttribute('aria-hidden', 'true'); }
+      else { label.textContent = 'Gesehen'; }
       metadata.appendChild(label);
     }
     if (item.positionSeconds > 0 && item.positionSeconds < item.durationSeconds) {
@@ -1011,6 +1051,7 @@
     var nextItems = nextPage ? nextPage.items.slice(movieStart + 5 - nextPage.start, movieStart + 10 - nextPage.start) : [];
     var item;
     container.className = 'cards movie-grid' + (movieItems.length ? '' : ' is-empty');
+    if (!previewOnly) { container.scrollTop = 0; }
     if (previewOnly) {
       previous = container.querySelector('.movie-row-previous');
       preview = container.querySelector('.movie-row-preview');
@@ -1030,7 +1071,7 @@
       card.type = 'button'; card.className = 'media-card';
       if (i >= previousItems.length && i < previousItems.length + movieItems.length) {
         card.setAttribute('data-zone', 'cards'); card.setAttribute('data-action', page === 'sammlungen' && !collectionId ? 'collection-open' : 'movie-detail');
-        card.setAttribute('data-movie-id', item.id); card.setAttribute('aria-label', item.title);
+        card.setAttribute('data-movie-id', item.id); card.setAttribute('aria-label', item.title + (page === 'merkliste' && item.isPlayed ? ', gesehen' : ''));
       }
       poster = document.createElement('span'); poster.className = 'poster';
       if (item.imageUrl) {
@@ -1040,34 +1081,85 @@
       }
       title = document.createElement('span'); title.className = 'card-title'; title.textContent = item.title;
       card.appendChild(poster); card.appendChild(title);
-      appendCardMetadata(card, item, true);
+      appendCardMetadata(card, item, true, page === 'merkliste');
       (i < previousItems.length ? previous : (i < previousItems.length + movieItems.length ? row : preview)).appendChild(card);
     }
     if (row && movieItems.length && (page === 'filme' || page === 'klassiker' || (page === 'sammlungen' && collectionId))) {
-      row.appendChild(movieListPosition(movieStart, movieItems.length, movieTotal));
+      appendMovieTotal(row, movieTotal);
+    }
+    if (row && movieItems.length && movieTotal > movieItems.length) {
+      appendListPosition(row, 'vertical', movieStart, movieItems.length, movieTotal);
+      var pagingStatus = document.createElement('span');
+      pagingStatus.className = 'movie-paging-status';
+      pagingStatus.setAttribute('role', 'status');
+      row.appendChild(pagingStatus);
     }
   }
 
-  function movieListPosition(start, count, total) {
-    var position = document.createElement('div');
-    position.className = 'movie-list-position';
-    position.textContent = total === 1 ? '1 Film' : total + ' Filme';
-    if (total > count) {
-      var track = document.createElement('span'), thumb = document.createElement('span');
-      var width = Math.max(10, 100 * count / total);
-      track.className = 'movie-list-track';
-      track.setAttribute('aria-hidden', 'true');
-      thumb.style.width = width + '%';
-      thumb.style.left = ((100 - width) * start / (total - count)) + '%';
-      track.appendChild(thumb);
-      position.appendChild(track);
+  function appendMovieTotal(container, total) {
+    var label = document.createElement('span');
+    label.className = 'movie-list-total';
+    label.textContent = total === 1 ? '1 Film' : total + ' Filme';
+    container.appendChild(label);
+  }
+
+  function setMoviePagingStatus(message) {
+    var status = document.querySelector('#section-cards .movie-paging-status');
+    if (status) { status.textContent = message; }
+  }
+
+  function appendListPosition(container, axis, start, count, total) {
+    var position = document.createElement('span');
+    var track = document.createElement('span');
+    var thumb = document.createElement('span');
+    var remaining = total - start - count;
+    var groups = Math.ceil(total / 5);
+    var size = Math.max(16, 100 / groups);
+    var offset = (100 - size) * (start / 5) / (groups - 1);
+    position.className = 'list-position list-position-' + axis;
+    if (axis === 'horizontal') { addClass(container, 'has-horizontal-position'); }
+    position.setAttribute('role', 'img');
+    position.setAttribute('aria-label', 'Einträge ' + (start + 1) + ' bis ' + (start + count) + ' von ' + total);
+    if (start > 0) { appendRailEdge(position, 'rail-edge-previous', ''); }
+    track.className = 'list-track';
+    track.setAttribute('aria-hidden', 'true');
+    setListThumb(thumb, axis === 'vertical', size, offset);
+    track.appendChild(thumb);
+    position.appendChild(track);
+    if (axis === 'vertical') {
+      var groupLabel = document.createElement('span');
+      var groupNumber = document.createElement('span');
+      groupLabel.className = 'list-group-label';
+      groupLabel.textContent = 'Reihe';
+      groupNumber.textContent = (start / 5 + 1) + ' / ' + groups;
+      groupLabel.appendChild(groupNumber);
+      position.appendChild(groupLabel);
     }
-    return position;
+    if (remaining > 0) { appendRailEdge(position, 'rail-edge-next', 'Noch ' + remaining); }
+    else {
+      var end = document.createElement('span');
+      end.className = 'list-end';
+      end.textContent = 'Ende';
+      position.appendChild(end);
+    }
+    container.appendChild(position);
+  }
+
+  function setListThumb(thumb, vertical, size, offset) {
+    thumb.style[vertical ? 'height' : 'width'] = size + '%';
+    thumb.style[vertical ? 'top' : 'left'] = offset + '%';
+  }
+
+  function setMovieRetryBusy(retry, busy) {
+    if (busy) { retry.setAttribute('aria-busy', 'true'); }
+    else { retry.removeAttribute('aria-busy'); }
+    document.getElementById('movie-retry-label').textContent = busy ? 'Lädt …' : 'Erneut versuchen';
   }
 
   function abortMovies() {
     movieRevision += 1;
     if (movieRequest) { movieRequest.abort(); movieRequest = null; }
+    setMovieRetryBusy(document.getElementById('movie-retry'), false);
     if (moviePreviewRequest) { moviePreviewRequest.abort(); moviePreviewRequest = null; }
   }
 
@@ -1108,17 +1200,20 @@
     return true;
   }
 
-  function loadMovies(start, selectLast, force) {
+  function loadMovies(start, selectLast, force, key) {
     var revision;
     var focusBefore = focused;
     var empty = document.getElementById('empty-state');
     var retry = document.getElementById('movie-retry');
+    var browse = document.getElementById('watchlist-browse');
     var classicsBack = document.getElementById('classics-back');
     var cached;
     var requestStart = Math.floor(start / moviePageSize) * moviePageSize;
+    var paging = movieItems.length && start !== movieStart;
     if (!isConnected() || movieRequest || (movieNeedsRefresh && !force)) { return; }
     if (moviePreviewRequest) { moviePreviewRequest.abort(); moviePreviewRequest = null; }
     revision = ++movieRevision;
+    browse.style.display = 'none';
     if (force) { moviePages = []; }
     cached = cachedMoviePage(start);
     function received(error, result) {
@@ -1126,13 +1221,19 @@
       var direction;
       if (revision !== movieRevision || !isMoviePage()) { return; }
       movieRequest = null;
+      setMovieRetryBusy(retry, false);
+      setMoviePagingStatus('');
       if (error) {
         if (error.type === 'unauthorized') {
           sessionExpired();
           return;
         }
+        if (paging) {
+          setMoviePagingStatus('Filmreihe nicht geladen. Erneut ' + (key === 39 ? '→' : (start > movieStart ? '↓' : '↑')) + ' drücken.');
+          return;
+        }
         empty.style.display = 'block'; empty.textContent = 'Filme konnten nicht geladen werden.';
-        if ((page === 'filme' || page === 'klassiker') && !movieItems.length) {
+        if (!movieItems.length) {
           retry.style.display = 'inline-block';
           if (page === 'klassiker' && focused === classicsBack && !modal) { focusElement(retry); }
         }
@@ -1142,7 +1243,7 @@
         moviePages = [];
         movieNeedsRefresh = true;
         empty.style.display = 'block'; empty.textContent = 'Die Filmliste hat sich geändert. Filme erneut öffnen.';
-        if ((page === 'filme' || page === 'klassiker') && !movieItems.length) {
+        if (!movieItems.length) {
           empty.textContent = 'Die Filmliste hat sich geändert.';
           retry.style.display = 'inline-block';
         }
@@ -1167,12 +1268,14 @@
       renderMovies(false, direction);
       empty.style.display = movieItems.length ? 'none' : 'block';
       empty.textContent = page === 'klassiker' ? 'Keine Filme bis 2007 gefunden.' : 'Keine Filme gefunden.';
+      if (page === 'suche' && searchActorId && searchPersonRole === 'Director') { empty.textContent = 'Keine Regiefilme in deiner Mediathek.'; }
       if (page === 'merkliste') {
+        browse.style.display = !movieItems.length && favoriteFilter === 'all' ? 'inline-block' : 'none';
         empty.textContent = favoriteFilter === 'all' ? 'Deine Merkliste ist leer. Wähle in einer Filmvorschau „Merken“.' :
           (favoriteFilter === 'played' ? 'Keine gesehenen Filme auf deiner Merkliste.' : 'Keine ungesehenen Filme auf deiner Merkliste.');
       }
       cards = activeCards();
-      if (focused === retry && !modal) { focusElement(cards[0] || (page === 'klassiker' ? classicsBack : document.getElementById('discover-search'))); }
+      if (focused === retry && !modal) { focusElement(cards[0] || headerContentTarget(retry)); }
       else if (page === 'klassiker' && start === 0 && focused === classicsBack && !modal && cards.length) { focusElement(cards[0]); }
       retry.style.display = 'none';
       if (collectionFocusPending && page === 'sammlungen' && collectionId) {
@@ -1198,7 +1301,9 @@
       }
     }
     if (cached) { received(null, cached); return; }
-    empty.style.display = 'block'; empty.textContent = 'Filme werden geladen …';
+    if (paging) { setMoviePagingStatus('Filmreihe wird geladen …'); }
+    else { empty.style.display = 'block'; empty.textContent = 'Filme werden geladen …'; }
+    if (isDisplayed(retry)) { setMovieRetryBusy(retry, true); }
     movieRequest = requestMoviePage(requestStart, moviePageSize, received);
   }
 
@@ -1219,6 +1324,7 @@
   function renderSearchActors() {
     var container = document.getElementById('search-actors');
     var i, person, card, portrait, image, name;
+    removeClass(container, 'has-horizontal-position');
     while (container.firstChild) { container.removeChild(container.firstChild); }
     for (i = 0; i < searchActorResults.length; i += 1) {
       person = searchActorResults[i];
@@ -1237,8 +1343,9 @@
       card.appendChild(portrait); card.appendChild(name); container.appendChild(card);
     }
     document.getElementById('search-actors-count').textContent = searchActorTotal ? searchActorTotal : '';
-    var remaining = searchActorTotal - searchActorStart - searchActorResults.length;
-    document.getElementById('search-actors-edge').textContent = remaining > 0 ? '› +' + remaining : '';
+    if (searchActorResults.length && searchActorTotal > searchActorResults.length) {
+      appendListPosition(container, 'horizontal', searchActorStart, searchActorResults.length, searchActorTotal);
+    }
   }
 
   function loadSearchActors(start, selectLast) {
@@ -1315,16 +1422,21 @@
         if (searchMode === 'movies' && !result.items.length) { addClass(sectionView, 'has-no-movie-results'); }
         else { removeClass(sectionView, 'has-no-movie-results'); }
         if (searchMode === 'movies') { movieItems = result.items; }
+        removeClass(container, 'has-horizontal-position');
         while (container.firstChild) { container.removeChild(container.firstChild); }
         empty.style.display = result.items.length ? 'none' : 'block';
         empty.textContent = searchMode === 'people' ? 'Keine Schauspieler gefunden.' : (searchMode === 'series' ? 'Keine Serien gefunden.' : 'Keine Filme gefunden.');
-        if (searchMode === 'movies' && result.items.length) { container.appendChild(movieListPosition(start, result.items.length, result.total)); }
+        if (searchMode === 'movies' && result.items.length) {
+          appendMovieTotal(container, result.total);
+          if (result.total > result.items.length) { appendListPosition(container, 'horizontal', start, result.items.length, result.total); }
+        }
         for (i = 0; i < result.items.length; i += 1) {
           item = result.items[i]; card = document.createElement('button'); card.type = 'button'; card.className = 'media-card';
           card.setAttribute('data-zone', 'cards');
           if (searchMode === 'people') { card.setAttribute('data-action', 'actor-select'); card.setAttribute('data-actor-id', item.id); card.setAttribute('data-actor-name', item.name); }
           else if (searchMode === 'series') { card.setAttribute('data-action', 'series-open'); card.setAttribute('data-series-id', item.id); card.setAttribute('data-series-name', item.title); }
           else { card.setAttribute('data-action', 'movie-detail'); card.setAttribute('data-movie-id', item.id); }
+          if (searchMode === 'movies' && result.total <= 2) { addClass(card, 'search-film-wide'); }
           poster = document.createElement('span'); poster.className = 'poster';
           if (item.imageUrl) { image = document.createElement('img'); image.alt = ''; image.src = item.imageUrl; image.onerror = function () { this.style.display = 'none'; }; poster.appendChild(image); }
           title = document.createElement('span'); title.className = 'card-title'; title.textContent = searchMode === 'people' ? item.name : item.title;
@@ -1398,10 +1510,11 @@
     return (excerpt || text.substring(0, 210)) + ' …';
   }
 
-  function openActor(id, name) {
+  function openActor(id, name, role) {
     var searchCards = null;
     var cardNodes;
     var i;
+    var parent = actorOrigin;
     if (!id || !isConnected() || !jellyfin || typeof jellyfin.actorMovies !== 'function') { return; }
     if (page === 'suche' && !searchActorId && (modal === 'detail' || searchMode === 'people' || searchMode === 'movies')) {
       searchCards = []; cardNodes = document.getElementById('section-cards').children;
@@ -1417,6 +1530,12 @@
       actorOrigin.searchMovieStatus = document.getElementById('empty-state').textContent;
     }
     if (actorOrigin && actorOrigin.movieId) {
+      actorOrigin.creditRole = role || '';
+      if (searchActorId) {
+        actorOrigin.parent = parent;
+        actorOrigin.personRole = searchPersonRole;
+        actorOrigin.personName = document.getElementById('person-name').textContent;
+      }
       actorOrigin.genres = selectedGenres.slice();
       actorOrigin.actorIdFilter = collectionActorId;
       actorOrigin.actorNameFilter = collectionActorName;
@@ -1425,9 +1544,17 @@
     if (modal === 'detail') { closeDetail(); }
     if (page !== 'suche') { setPage('suche'); }
     abortPeople(); abortMovies();
-    searchActorId = id; moviePages = []; movieItems = []; movieStart = 0; movieTotal = 0; movieNeedsRefresh = false;
+    searchActorId = id; searchPersonRole = role || ''; moviePages = []; movieItems = []; movieStart = 0; movieTotal = 0; movieNeedsRefresh = false;
     actorSeriesTotal = null; actorMovieCount = null;
     searchInput.value = name || '';
+    loadPersonProfile(id, name);
+    renderSection();
+    document.getElementById('empty-state').textContent = 'Filme werden geladen …';
+    focusElement(document.getElementById('actor-back'));
+    loadMovies(0, false, true);
+  }
+
+  function loadPersonProfile(id, name) {
     document.getElementById('person-name').textContent = name || '';
     document.getElementById('person-facts').textContent = '';
     document.getElementById('person-bio').textContent = '';
@@ -1437,7 +1564,7 @@
     document.getElementById('person-story').hidden = true;
     document.getElementById('person-read').hidden = true;
     document.getElementById('person-reading-text').textContent = '';
-    if (seriesEnabled() && typeof jellyfin.actorSeries === 'function') { jellyfin.actorSeries(id, 0, 1, function (error, result) { if (!error && result && page === 'suche' && searchActorId === id) { actorSeriesTotal = result.total; updatePersonCount(); } }); }
+    if (searchPersonRole !== 'Director' && seriesEnabled() && typeof jellyfin.actorSeries === 'function') { jellyfin.actorSeries(id, 0, 1, function (error, result) { if (!error && result && page === 'suche' && searchActorId === id && searchPersonRole !== 'Director') { actorSeriesTotal = result.total; updatePersonCount(); } }); }
     if (typeof jellyfin.personDetails === 'function') {
       jellyfin.personDetails(id, function (error, person) {
         var birth, end, age, date, line = '', viewer;
@@ -1471,14 +1598,10 @@
         }
       });
     }
-    renderSection();
-    document.getElementById('empty-state').textContent = 'Filme werden geladen …';
-    focusElement(document.getElementById('actor-back'));
-    loadMovies(0, false, true);
   }
 
   function updatePersonCount() {
-    document.getElementById('person-count').textContent = actorMovieCount === null ? '' : actorMovieCount + (actorMovieCount === 1 ? ' Film' : ' Filme') + (!seriesEnabled() || actorSeriesTotal === null ? '' : ' · ' + actorSeriesTotal + (actorSeriesTotal === 1 ? ' Serie' : ' Serien'));
+    document.getElementById('person-count').textContent = actorMovieCount === null ? '' : actorMovieCount + (actorMovieCount === 1 ? ' Film' : ' Filme') + (searchPersonRole === 'Director' || !seriesEnabled() || actorSeriesTotal === null ? '' : ' · ' + actorSeriesTotal + (actorSeriesTotal === 1 ? ' Serie' : ' Serien'));
   }
 
   function backToPeople() {
@@ -1489,7 +1612,7 @@
     if (origin) {
       if (origin.homeTip) { setPage('start'); focusElement(currentNav()); return; }
       if (!origin.movieId && origin.searchCards) {
-        abortMovies(); searchActorId = ''; moviePages = []; movieItems = [];
+        abortMovies(); searchActorId = ''; searchPersonRole = ''; moviePages = []; movieItems = [];
         searchInput.value = origin.searchTerm; searchMode = origin.searchMode;
         peopleStart = origin.peopleStart; peopleTotal = origin.peopleTotal;
         renderSection(); abortPeople();
@@ -1516,6 +1639,13 @@
       }
       setPage(origin.page); abortMovies();
       searchActorId = origin.actorFilter; movieItems = origin.items; moviePages = origin.pages; movieStart = origin.start; movieTotal = origin.total; movieNeedsRefresh = false;
+      searchPersonRole = origin.personRole || '';
+      if (searchActorId) {
+        actorOrigin = origin.parent || null;
+        actorSeriesTotal = null; actorMovieCount = origin.total;
+        loadPersonProfile(searchActorId, origin.personName);
+        updatePersonCount();
+      }
       collectionId = origin.collectionId; collectionName = origin.collectionName; collectionOrigin = origin.collectionOrigin;
       selectedGenres = origin.genres; collectionActorId = origin.actorIdFilter; collectionActorName = origin.actorNameFilter;
       searchInput.value = origin.searchTerm; searchMode = origin.searchMode; peopleStart = origin.peopleStart; peopleTotal = origin.peopleTotal;
@@ -1525,7 +1655,7 @@
       }
       renderSection();
       if (origin.nextMovie && visibleCollectionNext()) {
-        focusElement(visibleCollectionNext()); castRestoreId = origin.actorId; openMovie(origin.movieId); return;
+        focusElement(visibleCollectionNext()); restoreFilmCredit(origin); return;
       }
       if (origin.searchCards) {
         abortPeople();
@@ -1538,16 +1668,24 @@
       cards = activeCards();
       for (i = 0; i < cards.length; i += 1) {
         if (cards[i].getAttribute('data-movie-id') === origin.movieId) {
-          focusElement(cards[i]); castRestoreId = origin.actorId; openMovie(origin.movieId); return;
+          focusElement(cards[i]); restoreFilmCredit(origin); return;
         }
       }
       focusElement(currentNav()); return;
     }
-    abortMovies(); searchActorId = ''; moviePages = []; movieItems = [];
+    abortMovies(); searchActorId = ''; searchPersonRole = ''; moviePages = []; movieItems = [];
     renderSection(); focusElement(searchInput);
   }
 
+  function restoreFilmCredit(origin) {
+    castRestoreId = origin.actorId;
+    castRestoreRole = origin.creditRole || '';
+    openMovie(origin.movieId);
+  }
+
   function restoreSearchActors(origin) {
+    var results = document.getElementById('section-cards');
+    if (results.querySelector('.list-position-horizontal')) { addClass(results, 'has-horizontal-position'); }
     if (!origin.searchActors) { return; }
     searchActorResults = origin.searchActors.items; searchActorStart = origin.searchActors.start;
     searchActorTotal = origin.searchActors.total; searchActorTerm = origin.searchActors.term;
@@ -1949,13 +2087,15 @@
     var indexes = sectionIndexes();
     var empty = document.getElementById('empty-state');
     document.getElementById('movie-retry').style.display = 'none';
+    document.getElementById('watchlist-browse').style.display = 'none';
     var discover = page === 'filme';
     var searching = page === 'suche' && !searchActorId && !seriesContext;
     var filters = document.getElementById('library-filters');
     filters.style.display = 'block';
-    filters.className = 'library-filters' + (discover ? ' is-discovery' : '');
+    filters.className = 'library-filters' + (discover ? ' is-discovery' : (page === 'merkliste' ? ' is-watchlist-filters' : (page === 'sammlungen' && collectionId ? ' is-collection-filters' : '')));
     document.getElementById('discover-search').style.display = discover ? 'inline-block' : 'none';
     document.getElementById('discover-heading').style.display = discover || searching ? 'block' : 'none';
+    document.getElementById('discover-heading').textContent = searching ? 'Suche' : 'Filme';
     document.getElementById('page-title').textContent = page === 'sammlungen' && collectionId ? collectionName : data.title;
     document.getElementById('actor-back').style.display = page === 'suche' && (searchActorId || seriesContext) ? 'inline-block' : 'none';
     document.getElementById('actor-back').setAttribute('aria-label', seriesContext && seriesContext.seasonId ? 'Zurück zu Staffeln' :
@@ -1965,7 +2105,7 @@
     document.getElementById('section-title').textContent = page === 'filme' ? '' : data.heading;
     sectionView.className = isConnected() && isMoviePage() ? 'section-view is-movies' + (page === 'merkliste' || page === 'filme' || (page === 'sammlungen' && collectionId) ? ' has-filter' : '') : (page === 'filme' ? 'section-view is-discover' : 'section-view');
     if (page === 'merkliste') { sectionView.className += ' is-watchlist'; }
-    if (page === 'sammlungen' && collectionId) { sectionView.className += ' is-collection-page'; }
+    if (page === 'sammlungen') { sectionView.className += collectionId ? ' is-collection-page' : ' is-collections'; }
     if (discover && isConnected()) { sectionView.className += ' is-discovery-browse'; }
     if (page === 'klassiker') { sectionView.className += ' is-classics'; }
     document.getElementById('classics-heading').style.display = page === 'klassiker' ? 'block' : 'none';
@@ -1977,6 +2117,7 @@
     document.getElementById('search-actors-section').style.display = 'none';
     updateCollectionNext(false);
     var personPage = page === 'suche' && !!searchActorId;
+    document.getElementById('person-filmography').querySelector('h2').textContent = personPage && searchPersonRole === 'Director' ? 'Filme unter dieser Regie' : 'In deiner Mediathek';
     document.getElementById('person-hero').style.display = personPage ? 'block' : 'none';
     document.getElementById('person-filmography').hidden = !personPage;
     if (personPage) { sectionView.className += ' is-person-page'; }
@@ -2076,6 +2217,15 @@
     return document.getElementById('home-' + rail.id).querySelectorAll('[data-zone="home-' + rail.id + '"]');
   }
 
+  function setHomeRecentExpanded(expanded) {
+    var section = document.getElementById('home-recent-section');
+    if (hasClass(section, 'is-expanded') === expanded) { return; }
+    if (expanded) { addClass(section, 'is-expanded'); }
+    else { removeClass(section, 'is-expanded'); }
+    document.getElementById('home-recent').hidden = !expanded;
+    document.getElementById('home-recent-toggle').setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
+
   function homeScrollOffset(library, element) {
     var rail = document.getElementById(element.getAttribute('data-zone') || '');
     if (!rail || !library.contains(rail) || !rail.contains(element)) { return 0; }
@@ -2099,6 +2249,7 @@
   function renderHomeRail(rail) {
     var container = document.getElementById('home-' + rail.id);
     var i, item, card, poster, image, title;
+    removeClass(container, 'has-horizontal-position');
     while (container.firstChild) { container.removeChild(container.firstChild); }
     for (i = 0; i < rail.items.length; i += 1) {
       item = rail.items[i]; card = document.createElement('button'); card.type = 'button'; card.className = 'media-card';
@@ -2111,19 +2262,20 @@
       container.appendChild(card);
     }
     container.parentNode.querySelector('.rail-count').textContent = rail.total ? (rail.total === 1 ? '1 Film' : rail.total + ' Filme') : '';
-    if (rail.start > 0 && rail.items.length) { appendRailEdge(container, 'rail-edge-previous', ''); }
-    var remaining = rail.total - rail.start - rail.items.length;
-    if (remaining > 0 && rail.items.length) { appendRailEdge(container, 'rail-edge-next', 'Noch ' + remaining); }
+    if (rail.items.length && rail.total > rail.items.length) {
+      appendListPosition(container, 'horizontal', rail.start, rail.items.length, rail.total);
+    }
   }
 
   function appendRailEdge(container, direction, label) {
     var edge = document.createElement('span');
     edge.className = 'rail-edge ' + direction;
+    edge.setAttribute('aria-hidden', 'true');
     if (label) {
       var count = document.createElement('span');
       count.textContent = label;
       edge.appendChild(count);
-    } else { edge.setAttribute('aria-hidden', 'true'); }
+    }
     container.appendChild(edge);
   }
 
@@ -2131,16 +2283,17 @@
     var revision = homeRevision;
     var focusBefore = focused;
     var status = document.getElementById('home-' + rail.id + '-status');
+    var paging = rail.items.length && start !== rail.start;
     var shortcutNote = rail.id === 'latest' ? document.getElementById('home-shortcut-latest-note') : null;
     if (rail.request || !jellyfin || typeof jellyfin[rail.method] !== 'function') { return; }
-    status.textContent = 'Filme werden geladen …';
+    status.textContent = paging ? 'Filmreihe wird geladen …' : 'Filme werden geladen …';
     if (shortcutNote && !rail.items.length) { shortcutNote.textContent = 'Wird geladen …'; }
     rail.request = jellyfin[rail.method](start, 5, function (error, result) {
       if (revision !== homeRevision) { return; }
       rail.request = null;
       if (error && error.type === 'unauthorized') { sessionExpired(); return; }
       if (error || !result || !result.items || typeof result.total !== 'number') {
-        status.textContent = 'Filme konnten nicht geladen werden.';
+        status.textContent = paging ? 'Filmreihe nicht geladen. Erneut ' + (start > rail.start ? '→' : '←') + ' drücken.' : 'Filme konnten nicht geladen werden.';
         if (shortcutNote && !rail.items.length) { shortcutNote.textContent = 'Erneut versuchen'; }
         return;
       }
@@ -2181,7 +2334,7 @@
         var restoreCards = homeCards(rail);
         var j;
         homeRestore = null;
-        for (j = 0; j < restoreCards.length; j += 1) { if (restoreCards[j].getAttribute('data-movie-id') === restore.movieId) { focusElement(restoreCards[j]); castRestoreId = restore.actorId; openMovie(restore.movieId); return; } }
+        for (j = 0; j < restoreCards.length; j += 1) { if (restoreCards[j].getAttribute('data-movie-id') === restore.movieId) { focusElement(restoreCards[j]); restoreFilmCredit(restore); return; } }
         focusElement(currentNav());
       }
     });
@@ -2194,6 +2347,7 @@
     var i;
     abortHome();
     document.getElementById('home-resume').parentNode.style.display = '';
+    setHomeRecentExpanded(!!(homeRestore && homeRestore.homeRail === 'home-recent'));
     document.getElementById('home-recent').parentNode.style.display = 'none';
     document.getElementById('home-latest-section').style.display = homeRestore && homeRestore.homeRail === 'home-latest' ? '' : 'none';
     document.getElementById('home-collection').style.display = 'none';
@@ -2333,9 +2487,7 @@
   function setPage(nextPage, discoverFilters) {
     var nav = nodesForZone('nav');
     var started = diagnostics ? diagnostics.now() : 0;
-    var activeIndex = 0;
     var returningFromClassics = page === 'klassiker';
-    var indicator = document.getElementById('nav-indicator');
     var i;
     if (nextPage === page) { focusElement(currentNav()); if (isConnected() && isMoviePage()) { abortMovies(); loadMovies(0, false, true); if (collectionId) { updateCollectionNext(true); } } else if (isConnected() && page === 'start') { loadHome(); } return; }
     if (page === 'filme' && isConnected()) {
@@ -2350,9 +2502,10 @@
     abortHome();
     genreRevision += 1;
     if (genreRequest) { genreRequest.abort(); genreRequest = null; }
-    searchActorId = ''; seriesContext = null; collectionId = ''; collectionName = ''; collectionOrigin = null; collectionFocusPending = false; moviePages = []; movieItems = []; movieStart = 0; movieTotal = 0; movieNeedsRefresh = false;
+    searchActorId = ''; searchPersonRole = ''; seriesContext = null; collectionId = ''; collectionName = ''; collectionOrigin = null; collectionFocusPending = false; moviePages = []; movieItems = []; movieStart = 0; movieTotal = 0; movieNeedsRefresh = false;
     document.getElementById('actor-back').style.display = 'none';
     page = nextPage;
+    headerReturnFocus = null;
     selectedGenres = []; draftGenres = []; collectionActorId = ''; collectionActorName = '';
     if (page === 'filme') {
       var filters = discoverFilters || filmBrowseFilters;
@@ -2372,7 +2525,6 @@
       removeClass(nav[i], 'is-active');
       nav[i].removeAttribute('aria-current');
       if (nav[i].getAttribute('data-page') === navigationPage()) {
-        activeIndex = i;
         addClass(nav[i], 'is-active');
         nav[i].setAttribute('aria-current', 'page');
       }
@@ -2383,8 +2535,6 @@
       document.getElementById('discover-heading').style.display = 'none';
     }
     sectionView.style.display = page === 'start' ? 'none' : 'block';
-    indicator.style.webkitTransform = 'translateY(' + (activeIndex * 72) + 'px)';
-    indicator.style.transform = 'translateY(' + (activeIndex * 72) + 'px)';
     if (page === 'start' && isConnected()) { loadHome(returningFromClassics); }
     if (page !== 'start') {
       renderSection();
@@ -2395,6 +2545,7 @@
     }
     animatePage(page === 'start' ? homeView : sectionView);
     focusElement(currentNav());
+    headerReturnFocus = null;
     if (diagnostics) { diagnostics.record('page-dom', diagnostics.now() - started, activeCards().length); }
   }
 
@@ -2565,6 +2716,414 @@
     removeClass(document.querySelector('.connection-panel'), 'is-auth');
   }
 
+  var recommendations = null;
+  var recommendationOwner = null;
+  var recommendationView = null;
+  var recommendationRequest = null;
+  var recommendationAutoTimer = null;
+  var recommendationQueue = null;
+  var recommendationLastInput = Date.now();
+  var recommendationError = false;
+  var recommendationOnPlayback = null;
+
+  function recNode(name) { return document.getElementById('recommendation-' + name); }
+  function recShow(name, show) { recNode(name).style.display = show ? 'inline-block' : 'none'; }
+  function recStatus(message, disconnected) {
+    if (recommendationView) { recommendationView.disconnected = disconnected === true; }
+    recNode('status').textContent = message;
+  }
+
+  function syncRecommendations() {
+    if (!window.SMAIRYS_RECOMMENDATIONS) { return; }
+    if (!recommendations) {
+      recommendationQueue = window.SMAIRYS_RECOMMENDATIONS.createOfferQueue();
+      recommendations = window.SMAIRYS_RECOMMENDATIONS.create({
+        config: (window.SMAIRYS_DEVICE_DEFAULTS || {}).recommendations,
+        transport: window.SMAIRYS_HTTP,
+        visible: function () { return !document.hidden && !document.webkitHidden; },
+        canPoll: function () { return modal === '' || modal === 'recommendation'; },
+        onInbox: receiveRecommendationInbox
+      });
+    }
+    if (recommendationOwner !== jellyfin) {
+      closeRecommendationView(false);
+      if (recommendationAutoTimer !== null) { window.clearTimeout(recommendationAutoTimer); recommendationAutoTimer = null; }
+      recommendationOwner = jellyfin;
+      recommendationQueue.reset();
+      recommendationOnPlayback = null;
+    }
+    var session = isConnected() && typeof jellyfin.exportSession === 'function' ? jellyfin.exportSession() : null;
+    recShow('inbox-open', recommendations.setSession(session, serverInput.value.trim().replace(/\/+$/, '')));
+  }
+
+  function closeRecommendationView(restore) {
+    var view = recommendationView;
+    if (!view) { return; }
+    if (recommendationRequest) { recommendationRequest.abort(); recommendationRequest = null; }
+    if (view.recheck) { view.recheck.abort(); }
+    recommendationView = null;
+    recNode('modal').style.display = 'none';
+    removeClass(recNode('modal').firstElementChild, 'is-opening');
+    recNode('poster').onload = null;
+    recNode('poster').removeAttribute('src');
+    recNode('choices').textContent = '';
+    recNode('sender').textContent = '';
+    recNode('title').textContent = '';
+    recNode('year').textContent = '';
+    recNode('heading').textContent = '';
+    recNode('play').removeAttribute('aria-busy');
+    if (modal === 'recommendation') { modal = view.originModal; }
+    if (restore) { focusElement(view.originFocus && isDisplayed(view.originFocus) ? view.originFocus : currentNav()); }
+  }
+
+  function openRecommendationView(mode) {
+    var previous = recommendationView;
+    var originModal = previous ? previous.originModal : modal;
+    var originFocus = previous ? previous.originFocus : focused;
+    closeRecommendationView(false);
+    recommendationView = { mode: mode, originModal: originModal, originFocus: originFocus };
+    modal = 'recommendation';
+    recNode('modal').setAttribute('data-mode', mode);
+    recNode('modal').style.display = 'block';
+    addClass(recNode('modal').firstElementChild, 'is-opening');
+    recShow('art', false); recShow('message', false);
+    recShow('play', false); recShow('send', false); recShow('retry', false);
+    recShow('previous', false); recShow('next', false);
+    removeClass(recNode('modal'), 'long-recommendation');
+    removeClass(recNode('modal'), 'is-reading-title');
+    recShow('read-title', false);
+    recStatus('');
+    focusElement(recNode('close'));
+    return recommendationView;
+  }
+
+  function scheduleRecommendationOffer() {
+    if (recommendationAutoTimer !== null) { return; }
+    recommendationAutoTimer = window.setTimeout(function () {
+      recommendationAutoTimer = null;
+      if (recommendationError || !recommendations.enabled() || document.hidden || document.webkitHidden) { return; }
+      var item = recommendationQueue.get(recommendations.items());
+      if (!item) { return; }
+      if (modal || loginVisible || updatePanelOpen || introTimer !== null || welcomePending ||
+          ['start', 'filme', 'sammlungen', 'merkliste'].indexOf(page) < 0 || Date.now() - recommendationLastInput < 3000) {
+        scheduleRecommendationOffer();
+        return;
+      }
+      showRecommendation(item);
+    }, 3000);
+  }
+
+  function receiveRecommendationInbox(items, error) {
+    recommendationError = !!error;
+    var sessionLost = error && (error.status === 401 || error.status === 403);
+    var view = recommendationView;
+    if (view && view.mode === 'inbox') {
+      if (sessionLost) {
+        if (recommendationRequest) { recommendationRequest.abort(); recommendationRequest = null; }
+        view.items = []; view.next = null;
+        renderRecommendationInbox([]);
+      } else if (!error && !recommendationRequest && !view.retryPage) {
+        loadRecommendationPage(view.trail, null, true);
+      }
+    }
+    if (view && view.mode === 'received' && view.item) {
+      var match = items.filter(function (candidate) { return candidate.id === view.item.id; })[0];
+      if (!error && view.disconnected) { recStatus(''); }
+      if (error && !sessionLost) {
+        if (!recommendationRequest) { recStatus('Verbindung unterbrochen.', true); }
+      } else if (sessionLost) {
+        hideUnavailableRecommendation(error ? 'Filmvorschläge derzeit nicht verfügbar.' : 'Der Vorschlag ist nicht mehr verfügbar.');
+      } else if (!match && !recommendationRequest && !view.recheck) {
+        recheckOpenRecommendation(view);
+      } else if (match && match.acknowledged && !view.item.acknowledged && !recommendationRequest) {
+        view.item = match;
+        recStatus('Schon in deinen Filmvorschlägen.');
+      }
+    }
+    if (!error && recommendationQueue.consider(items)) { scheduleRecommendationOffer(); }
+  }
+
+  function recheckOpenRecommendation(view) {
+    view.recheck = recommendations.call('film', { id: view.item.id }, function (error, item) {
+      view.recheck = null;
+      if (recommendationView !== view) { return; }
+      if (error && (error.status === 401 || error.status === 403 || error.status === 404)) {
+        hideUnavailableRecommendation('Der Vorschlag ist nicht mehr verfügbar.');
+      } else if (item && item.acknowledged && !view.item.acknowledged) {
+        view.item.acknowledged = true;
+        recStatus('Schon in deinen Filmvorschlägen.');
+      }
+    });
+  }
+
+  function hideUnavailableRecommendation(message) {
+    if (recommendationRequest) { recommendationRequest.abort(); recommendationRequest = null; }
+    if (recommendationView.recheck) { recommendationView.recheck.abort(); recommendationView.recheck = null; }
+    recommendationView.item = null;
+    recNode('title').textContent = '';
+    recNode('year').textContent = '';
+    recNode('sender').textContent = '';
+    recNode('poster').removeAttribute('src');
+    recShow('message', false); recShow('art', false); recShow('play', false); recShow('read-title', false);
+    recStatus(message);
+    focusElement(recNode('close'));
+  }
+
+  function showRecommendation(item) {
+    recommendationQueue.dismiss(item.id);
+    recommendations.consumeOffer(item.id);
+    var trail = recommendationView && recommendationView.trail;
+    var view = openRecommendationView('received');
+    view.item = item; view.trail = trail;
+    var name = typeof item.recipientName === 'string' && item.recipientName.trim() || document.getElementById('profile-button-name').textContent;
+    if (name.length > 28 || item.senderName.length > 28) { addClass(recNode('modal'), 'long-recommendation'); }
+    recNode('heading').textContent = 'Hey ' + name + ',';
+    recNode('sender').textContent = item.senderName;
+    recNode('title').textContent = item.film.title;
+    recNode('year').textContent = item.film.year || '';
+    recShow('message', true); recShow('art', true); recShow('no-poster', true);
+    var poster = recNode('poster');
+    poster.style.display = 'none';
+    poster.onload = function () {
+      if (recommendationView === view && view.item) { poster.style.display = 'block'; recShow('no-poster', false); }
+    };
+    if (item.film.posterTag && /^[A-Za-z0-9_-]{1,80}$/.test(item.film.posterTag)) {
+      poster.src = serverInput.value.replace(/\/+$/, '') + '/Items/' + item.film.id + '/Images/Primary?maxWidth=300&tag=' + encodeURIComponent(item.film.posterTag);
+    }
+    recNode('play-label').textContent = 'Film ansehen';
+    recShow('play', true);
+    var title = recNode('title');
+    recShow('read-title', !!trail && title.scrollHeight > title.clientHeight + 1);
+  }
+
+  function recommendationChoice(action, id, label) {
+    var button = document.createElement('button');
+    button.type = 'button'; button.className = 'action-button action-secondary';
+    button.setAttribute('data-zone', 'recommendation');
+    button.setAttribute('data-action', action);
+    button.setAttribute('data-id', id);
+    button.textContent = label;
+    recNode('choices').appendChild(button);
+    return button;
+  }
+
+  function renderRecommendationInbox(items) {
+    var choices = recNode('choices');
+    var id = focused && choices.contains(focused) ? focused.getAttribute('data-id') : null;
+    var replacement = null;
+    choices.textContent = '';
+    items.forEach(function (item) {
+      var button = recommendationChoice('recommendation-open', item.id, item.film.title + ' · ' + item.senderName);
+      if (!item.acknowledged) {
+        var label = document.createElement('span');
+        label.className = 'recommendation-new';
+        label.textContent = 'Neu';
+        button.textContent = '';
+        button.appendChild(label);
+        button.appendChild(document.createTextNode(item.film.title + ' · ' + item.senderName));
+      }
+      if (item.id === id) { replacement = button; }
+    });
+    recStatus(recommendationError ? 'Filmvorschläge derzeit nicht verfügbar.' : items.length ? '' : 'Du hast keine Filmvorschläge.');
+    recShow('retry', recommendationError);
+    recShow('previous', recommendationView.trail.length > 1);
+    recShow('next', !!recommendationView.next);
+    if (id) { focusElement(replacement || recNode('close')); }
+  }
+
+  function restoreRecommendationListFocus(id) {
+    if (!id) { return; }
+    Array.prototype.some.call(recNode('choices').children, function (button) {
+      if (button.getAttribute('data-id') !== id) { return false; }
+      focusElement(button); return true;
+    });
+  }
+
+  function loadRecommendationPage(trail, restoreId, quiet) {
+    var view = recommendationView;
+    if (recommendationRequest || !trail || !trail.length) { return; }
+    var requestFocus = focused;
+    if (!quiet) { recStatus('Filmvorschläge werden geladen …'); }
+    recommendationRequest = recommendations.page(trail[trail.length - 1], function (error, items, next) {
+      recommendationRequest = null;
+      if (error) {
+        if (error.status === 409 && trail.length > 1) { loadRecommendationPage([null], null, quiet); return; }
+        if (error.status === 401 || error.status === 403) { receiveRecommendationInbox([], error); }
+        view.retryPage = { trail: trail, restoreId: restoreId };
+        recStatus('Filmvorschläge derzeit nicht verfügbar.');
+        recShow('retry', true);
+        if (!quiet && focused === requestFocus) { focusElement(recNode('retry')); }
+        return;
+      }
+      recommendationError = false;
+      view.retryPage = null;
+      view.trail = trail; view.items = items; view.next = next;
+      renderRecommendationInbox(items);
+      if (!isDisplayed(focused)) { focusElement(recNode('close')); }
+      restoreRecommendationListFocus(restoreId);
+    });
+  }
+
+  function openRecommendationInbox(restoreId, trail) {
+    var view = openRecommendationView('inbox');
+    view.trail = trail || [null];
+    view.items = [];
+    recNode('heading').textContent = 'Filmvorschläge';
+    loadRecommendationPage(view.trail, restoreId);
+  }
+
+  function openRecommendationSender() {
+    var view = openRecommendationView('send');
+    view.movieId = activeMovieId;
+    recNode('heading').textContent = 'Film vorschlagen';
+    recNode('title').textContent = document.getElementById('detail-title').textContent;
+    var poster = document.getElementById('detail-poster').getAttribute('src');
+    var openedAt = recommendationLastInput;
+    var draft = recommendations.draftFor(view.movieId);
+    if (poster && isDisplayed(document.getElementById('detail-poster'))) {
+      recShow('art', true); recShow('no-poster', false); recShow('poster', true); recNode('poster').src = poster;
+    }
+    if (draft) {
+      view.selected = draft.selected;
+      view.operation = draft.operation;
+      recNode('send').textContent = 'Erneut versuchen';
+      recNode('send').removeAttribute('aria-disabled');
+      recShow('send', true);
+      recStatus(view.selected.name.length > 36 ? 'Versand noch nicht bestätigt.' : 'Versand an ' + view.selected.name + ' noch nicht bestätigt.');
+      return;
+    }
+    recStatus('Profile werden geladen …');
+    recommendationRequest = recommendations.call('contacts', {}, function (error, data) {
+      recommendationRequest = null;
+      if (error || !data || !Array.isArray(data.contacts)) {
+        recStatus('Profile derzeit nicht verfügbar.'); recShow('retry', true); return;
+      }
+      view.contacts = data.contacts.filter(function (record) { return record && /^[a-f0-9]{32}$/i.test(record.id) && typeof record.name === 'string'; });
+      view.contacts.forEach(function (record) {
+        recommendationChoice('recommendation-select', record.id, record.name).setAttribute('aria-pressed', 'false');
+      });
+      recNode('send').textContent = 'Vorschlag senden';
+      recNode('send').setAttribute('aria-disabled', 'true');
+      recShow('send', view.contacts.length > 0);
+      recStatus(view.contacts.length ? 'Wähle ein Profil.' : 'Keine freigegebenen Empfänger.');
+      if (focused === recNode('close') && view.contacts.length && openedAt === recommendationLastInput) {
+        focusElement(recNode('choices').firstElementChild);
+      }
+    });
+  }
+
+  function sendRecommendation() {
+    var view = recommendationView;
+    if (!view.selected || recommendationRequest) { return; }
+    if (!view.operation) { view.operation = 'tv-' + Date.now() + '-' + Math.floor(Math.random() * 1000000000) + '-' + Math.floor(Math.random() * 1000000000); }
+    recommendations.rememberDraft(view.movieId, view.selected, view.operation);
+    recStatus('Vorschlag wird gesendet …');
+    recommendationRequest = recommendations.call('send', { recipientId: view.selected.id, filmId: view.movieId, operationId: view.operation }, function (error, data) {
+      recommendationRequest = null;
+      if (error && (error.status === 401 || error.status === 404 || error.status === 403 || error.status === 409)) {
+        view.operation = null;
+        view.selected = null;
+        Array.prototype.forEach.call(recNode('choices').children, function (button) { button.setAttribute('aria-pressed', 'false'); });
+        recStatus('Dieser Vorschlag kann nicht gesendet werden.');
+      } else if (!error && data && data.outcome === 'limited') {
+        view.operation = null;
+        recommendations.rememberDraft(view.movieId, null);
+        recNode('send').textContent = 'Vorschlag senden';
+        recStatus('Versand gerade begrenzt. Versuche es später erneut.');
+        return;
+      } else if (error || !data || ['sent', 'already-suggested'].indexOf(data.outcome) < 0) {
+        recStatus('Versand noch nicht bestätigt.');
+        recNode('send').textContent = 'Erneut versuchen';
+        return;
+      } else {
+        if (data.outcome === 'already-suggested') { recStatus('Bereits vorgeschlagen.'); }
+        else { recStatus(view.selected.name.length > 36 ? 'Vorschlag gesendet.' : 'Vorschlag an ' + view.selected.name + ' gesendet.'); }
+      }
+      recommendations.rememberDraft(view.movieId, null);
+      if (focused === recNode('send')) { focusElement(recNode('close')); }
+      recShow('send', false);
+    });
+  }
+
+  function playRecommendation() {
+    var view = recommendationView;
+    var item = view.item, client = jellyfin;
+    if (!item || recommendationRequest) { return; }
+    if (view.recheck) { view.recheck.abort(); view.recheck = null; }
+    recNode('play').setAttribute('aria-busy', 'true');
+    recStatus('Film wird geladen …');
+    function failure(error) {
+      recommendationRequest = null;
+      recNode('play').removeAttribute('aria-busy');
+      if (error && (error.status === 401 || error.status === 403 || error.status === 404)) {
+        hideUnavailableRecommendation('Der Vorschlag ist nicht mehr verfügbar.');
+      }
+      else { recStatus('Der Film konnte nicht gestartet werden.'); recNode('play-label').textContent = 'Erneut versuchen'; }
+    }
+    recommendationRequest = recommendations.call('film', { id: item.id }, function (error, data) {
+      recommendationRequest = null;
+      if (error || !data || !data.film || data.film.id !== item.film.id) { failure(error); return; }
+      recommendationRequest = client.movieDetails(item.film.id, function (detailError, detail) {
+        recommendationRequest = null;
+        if (recommendationView !== view || jellyfin !== client) { return; }
+        if (detailError || !detail) { failure(detailError); return; }
+        closeRecommendationView(true);
+        if (modal === 'connection') { closeConnection(); }
+        if (modal) { return; }
+        openMovie(item.film.id, detail);
+        if (modal !== 'detail') { return; }
+        recommendationOnPlayback = { client: client, movieId: item.film.id, id: item.id, item: item, trail: view.trail, originFocus: view.originFocus };
+        startPlayer(false, { details: detail, position: null });
+        if (modal !== 'player') { recommendationOnPlayback = null; }
+      });
+    });
+  }
+
+  function recommendationAction(action, element) {
+    var view = recommendationView;
+    var id = element && element.getAttribute('data-id');
+    if (action === 'recommendation-close') {
+      if (view.readingTitle && view.item) {
+        showRecommendation(view.item);
+        focusElement(recNode('read-title'));
+        return;
+      }
+      if (view.item && recommendationRequest) {
+        recommendationRequest.abort(); recommendationRequest = null;
+        recNode('play').removeAttribute('aria-busy'); recStatus(''); focusElement(recNode('close')); return;
+      }
+      if (view.item) { recommendations.acknowledge(view.item.id); }
+      if (view.mode === 'received' && view.trail) { openRecommendationInbox(view.item && view.item.id, view.trail); }
+      else { closeRecommendationView(true); }
+    } else if (action === 'recommendation-read-title' && view.item && !recommendationRequest) {
+      view.readingTitle = true;
+      addClass(recNode('modal'), 'is-reading-title');
+      recNode('heading').textContent = 'Filmtitel';
+      recNode('title').scrollTop = 0;
+      recShow('message', false); recShow('art', false); recShow('play', false); recShow('read-title', false);
+      focusElement(recNode('close'));
+    } else if (action === 'recommendation-retry') {
+      if (view.mode === 'send') { openRecommendationSender(); }
+      else if (view.retryPage) { loadRecommendationPage(view.retryPage.trail, view.retryPage.restoreId); }
+      else { loadRecommendationPage(view.trail); }
+    } else if (action === 'recommendation-previous' && view.trail.length > 1) {
+      loadRecommendationPage(view.trail.slice(0, -1));
+    } else if (action === 'recommendation-next' && view.next) {
+      loadRecommendationPage(view.trail.concat(view.next));
+    } else if (action === 'recommendation-open') {
+      var item = view.items.filter(function (entry) { return entry.id === id; })[0];
+      if (item) { showRecommendation(item); }
+    } else if (action === 'recommendation-select' && !view.operation && !recommendationRequest) {
+      view.selected = view.contacts.filter(function (record) { return record.id === id; })[0];
+      Array.prototype.forEach.call(recNode('choices').children, function (button) { button.setAttribute('aria-pressed', button === element ? 'true' : 'false'); });
+      recNode('send').removeAttribute('aria-disabled');
+      recNode('send').textContent = 'Vorschlag senden';
+      recStatus('');
+      recShow('send', true);
+    } else if (action === 'recommendation-send') { sendRecommendation(); }
+    else if (action === 'recommendation-play') { playRecommendation(); }
+  }
+
   function updateSessionUI() {
     var connected = isConnected();
     if (connected) { updateHomeGreeting(); }
@@ -2585,6 +3144,7 @@
     document.getElementById('phone-open').style.display = connected ? 'inline-block' : 'none';
     document.querySelector('.profile-actions').className = connected ? 'profile-actions is-connected' : 'profile-actions';
     serverInput.readOnly = connected;
+    syncRecommendations();
   }
 
   function endSession(keepProfile, storedProfileRemoved) {
@@ -2606,7 +3166,7 @@
     abortHome();
     for (var h = 0; h < homeRails.length; h += 1) { homeRails[h].items = []; renderHomeRail(homeRails[h]); }
     cancelDetailRequests();
-    actorOrigin = null; castRestoreId = ''; favoriteListDirty = false;
+    actorOrigin = null; castRestoreId = ''; castRestoreRole = ''; favoriteListDirty = false;
     abortMovies();
     resetCollectionNext();
     closeAuth();
@@ -2803,6 +3363,7 @@
   }
 
   function openDetail(index) {
+    recShow('suggest', false);
     document.getElementById('detail-clips').style.display = 'none';
     var item = items[index];
     var isPerson;
@@ -2824,7 +3385,7 @@
     document.getElementById('detail-art').className = 'detail-art art-' + item.art;
     document.getElementById('detail-footnote').textContent = '';
     saveButton.style.display = isPerson ? 'none' : 'inline-block';
-    saveButton.textContent = saved[index] ? 'Aus Merkliste entfernen' : 'Merken';
+    document.getElementById('save-button-label').textContent = saved[index] ? 'Aus Merkliste entfernen' : 'Merken';
     saveButton.setAttribute('aria-pressed', saved[index] ? 'true' : 'false');
     document.getElementById('detail-modal').style.display = 'block';
     updateDetailScroll();
@@ -2855,10 +3416,21 @@
 
   function updateDetailScroll() {
     var text = document.getElementById('detail-text-scroll');
+    var description = document.getElementById('detail-description');
+    var available, lineHeight, lines;
+    description.style.maxHeight = '';
+    description.style.webkitLineClamp = '';
+    available = parseFloat(window.getComputedStyle(text).maxHeight) - description.offsetTop;
+    lineHeight = parseFloat(window.getComputedStyle(description).lineHeight);
+    lines = Math.max(0, Math.floor(available / lineHeight));
+    if (isFinite(lines)) {
+      description.style.maxHeight = lines * lineHeight + 'px';
+      if (lines) { description.style.webkitLineClamp = String(lines); }
+    }
     text.scrollTop = 0;
     document.getElementById('detail-read').textContent = 'Handlung lesen';
     document.getElementById('detail-scroll-hint').style.display = 'none';
-    document.getElementById('detail-read').style.display = document.getElementById('detail-description').textContent ? 'inline-block' : 'none';
+    document.getElementById('detail-read').style.display = description.textContent ? 'inline-block' : 'none';
   }
 
   function cancelDetailRequests() {
@@ -2870,11 +3442,43 @@
     if (trailerRequest) { trailerRequest.abort(); trailerRequest = null; }
     trailerId = ''; document.getElementById('trailer-button').style.display = 'none';
     if (favoriteRequest) { favoriteRequest.abort(); favoriteRequest = null; }
+    renderDirectors([]);
+  }
+
+  function renderDirectors(directors) {
+    var strip = document.getElementById('detail-director-list');
+    var row = document.getElementById('detail-directors');
+    var i, button;
+    var restore = null;
+    strip.textContent = '';
+    strip.scrollLeft = 0;
+    document.getElementById('detail-director-name').textContent = '';
+    for (i = 0; i < directors.length; i += 1) {
+      button = document.createElement('button');
+      button.type = 'button'; button.className = 'director-credit';
+      button.setAttribute('data-zone', 'detail'); button.setAttribute('data-action', 'director-select');
+      button.setAttribute('data-actor-id', directors[i].id);
+      button.setAttribute('aria-label', 'Regie: ' + directors[i].name);
+      button.textContent = directors[i].name;
+      strip.appendChild(button);
+      if (castRestoreRole === 'Director' && directors[i].id === castRestoreId) { restore = button; }
+    }
+    row.hidden = !directors.length;
+    if (directors.length) { addClass(document.getElementById('detail-copy'), 'has-directors'); }
+    else { removeClass(document.getElementById('detail-copy'), 'has-directors'); }
+    updateDirectorEdges();
+    return restore;
+  }
+
+  function updateDirectorEdges() {
+    var strip = document.getElementById('detail-director-list');
+    document.getElementById('detail-director-prev').hidden = strip.scrollLeft <= 1;
+    document.getElementById('detail-director-next').hidden = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
   }
 
   function setFavoriteButton() {
     var button = document.getElementById('save-button');
-    button.textContent = detailFavorite ? 'Gemerkt ✓' : 'Merken';
+    document.getElementById('save-button-label').textContent = detailFavorite ? 'Gemerkt' : 'Merken';
     button.setAttribute('aria-pressed', detailFavorite ? 'true' : 'false');
   }
 
@@ -2883,6 +3487,9 @@
     var end = Math.min(castItems.length, castStart + castPageSize);
     var remaining = castItems.length - end;
     var count = document.getElementById('cast-remaining');
+    var position = document.getElementById('cast-position');
+    var groups = Math.ceil(castItems.length / castPageSize);
+    var size = Math.max(16, 100 / groups);
     var i, person, button, portrait, image, name, role;
     castFocus = null;
     while (list.firstChild) { list.removeChild(list.firstChild); }
@@ -2902,8 +3509,14 @@
       button.appendChild(portrait); button.appendChild(name); button.appendChild(role); list.appendChild(button);
     }
     document.getElementById('cast-prev').hidden = castStart === 0;
-    document.getElementById('cast-forward').hidden = remaining === 0;
-    count.textContent = remaining ? '+' + remaining : '';
+    document.getElementById('cast-forward').hidden = groups < 2;
+    document.getElementById('cast-next').hidden = remaining === 0;
+    position.hidden = groups < 2;
+    if (groups > 1) {
+      position.setAttribute('aria-label', 'Personen ' + (castStart + 1) + ' bis ' + end + ' von ' + castItems.length);
+      setListThumb(position.querySelector('.list-track span'), false, size, (100 - size) * (castStart / castPageSize) / (groups - 1));
+    }
+    count.textContent = remaining ? 'Noch ' + remaining : (groups > 1 ? 'Ende' : '');
     count.setAttribute('aria-label', remaining ? remaining + ' weitere Personen' : '');
   }
 
@@ -2942,10 +3555,10 @@
     document.getElementById('detail-metadata').textContent = parts.join(' · ');
   }
 
-  function openMovie(id) {
-    var item = null;
+  function openMovie(id, preparedDetail) {
+    var item = preparedDetail || null;
     var i, h;
-    for (i = 0; i < movieItems.length; i += 1) { if (movieItems[i].id === id) { item = movieItems[i]; break; } }
+    for (i = 0; i < movieItems.length && !item; i += 1) { if (movieItems[i].id === id) { item = movieItems[i]; break; } }
     if (page === 'start') { for (h = 0; h < homeRails.length && !item; h += 1) { for (i = 0; i < homeRails[h].items.length; i += 1) { if (homeRails[h].items[i].id === id) { item = homeRails[h].items[i]; break; } } } }
     if (!item && phoneMovie && phoneMovie.id === id) { item = phoneMovie; }
     if (!item && visibleCollectionNext() && collectionNext && collectionNext.id === id) { item = collectionNext; }
@@ -2964,6 +3577,7 @@
     document.getElementById('play-button').style.display = 'inline-block';
     document.getElementById('detail-test-hls').style.display = window.SMAIRYS_MEASUREMENT && window.SMAIRYS_MEASUREMENT.enabled ? 'inline-block' : 'none';
     document.getElementById('detail-clips').style.display = 'inline-block';
+    recShow('suggest', recommendations && recommendations.enabled() && !seriesContext);
     detailFavorite = false; castItems = []; castStart = 0;
     document.getElementById('save-button').style.display = 'inline-block';
     document.getElementById('save-button').setAttribute('aria-disabled', 'true'); setFavoriteButton();
@@ -2985,13 +3599,13 @@
     }
     if (jellyfin && typeof jellyfin.movieDetails === 'function') {
       var revision = detailRevision;
-      detailRequest = jellyfin.movieDetails(id, function (error, detail) {
-        var i, restoreIndex = -1;
+      var receiveDetails = function (error, detail) {
+        var i, restoreIndex = -1, directorRestore;
         if (revision !== detailRevision || (modal !== 'detail' && modal !== 'player') || activeMovieId !== id) { return; }
         detailRequest = null;
         if (error && error.type === 'unauthorized') { sessionExpired(); return; }
         if (error || !detail) {
-          castRestoreId = ''; castRestoreFocus = false;
+          castRestoreId = ''; castRestoreRole = ''; castRestoreFocus = false;
           document.getElementById('cast-status').textContent = 'Details nicht verfügbar. Bitte Film erneut öffnen.'; return;
         }
         document.getElementById('detail-description').textContent = detail.description || item.description || 'Keine Beschreibung verfügbar.';
@@ -2999,7 +3613,8 @@
         setDetailImages(detail.imageUrl || item.imageUrl || '', detail.backdropUrl || item.backdropUrl || '');
         detailFavorite = detail.isFavorite; setFavoriteButton(); document.getElementById('save-button').setAttribute('aria-disabled', 'false');
         castItems = detail.people || [];
-        if (castRestoreId) {
+        directorRestore = renderDirectors(detail.directors || []);
+        if (castRestoreId && castRestoreRole !== 'Director') {
           for (i = 0; i < castItems.length; i += 1) {
             if (castItems[i].id === castRestoreId) { restoreIndex = i; castStart = Math.floor(i / castPageSize) * castPageSize; break; }
           }
@@ -3010,8 +3625,11 @@
           castFocus = document.getElementById('cast-list').children[restoreIndex - castStart];
           if (castRestoreFocus && modal === 'detail' && focused === document.getElementById('play-button')) { focusElement(castFocus); }
         }
-        castRestoreId = ''; castRestoreFocus = false;
-      });
+        if (directorRestore && castRestoreFocus && modal === 'detail' && focused === document.getElementById('play-button')) { focusElement(directorRestore); }
+        castRestoreId = ''; castRestoreRole = ''; castRestoreFocus = false;
+      };
+      if (preparedDetail) { receiveDetails(null, preparedDetail); }
+      else { detailRequest = jellyfin.movieDetails(id, receiveDetails); }
     } else { document.getElementById('cast-status').textContent = 'Besetzung nicht verfügbar.'; }
   }
 
@@ -3043,7 +3661,7 @@
     document.getElementById('clip-entry').style.display = playerController && playerController.getState()==='paused' && playerInfo && !playerIsTrailer && !playerIsClip ? 'block' : 'none';
     if (playerHideTimer !== null) { window.clearTimeout(playerHideTimer); }
     playerHideTimer = window.setTimeout(function () {
-      if (modal === 'player' && !playerRetry && playerController && playerController.getState() === 'playing' && !seekRate) {
+      if (modal === 'player' && !playerRetry && !playerAwaitingClock && playerController && playerController.getState() === 'playing' && !seekRate) {
         focusElement(document.getElementById('player-toggle'));
         controls.style.display = 'none';
         removeClass(document.getElementById('player-view'), 'has-hud');
@@ -3077,6 +3695,24 @@
     playerSeekTarget = target;
     if (playerController.seek(target)) { return true; }
     playerSeekTarget = null; return false;
+  }
+
+  function seekTimeline(key) {
+    var now = Date.now();
+    var hold = timelineSeekHold;
+    var step = 10;
+    if (!hold || hold.key !== key || now - hold.lastKey > 1500) {
+      hold = timelineSeekHold = { key: key, since: now, lastKey: now, lastStep: now };
+    } else {
+      // Older remotes can repeat without setting KeyboardEvent.repeat.
+      hold.lastKey = now;
+      if (now - hold.lastStep < 300) { return; }
+      hold.lastStep = now;
+      if (now - hold.since >= 10000) { step = 40; }
+      else if (now - hold.since >= 1000) { step = 30; }
+    }
+    seekBy(key === 39 ? step : -step);
+    updatePlayerTimeline();
   }
   function startQueuedPlayerSeek() {
     var target = playerNextSeek;
@@ -3497,14 +4133,24 @@
     return ['timeout', 'network', 'unauthorized', 'parse', 'http'].indexOf(error.type) >= 0 ? error.type : 'unavailable';
   }
 
+  function showPlayerLoading(visible) {
+    document.getElementById('player-loading').hidden = !visible;
+  }
+
+  function clearPlayerClockDeadline() {
+    if (playerClockDeadline !== null) { window.clearTimeout(playerClockDeadline); playerClockDeadline = null; }
+  }
+
   function offerPlayerRetry(text, allowAlternate) {
     var resume = playerResumePending ? playerResumeTarget : (playerStarted ? playerPosition : null);
+    var switchToHls = !!(allowAlternate && playerInfo && playerInfo.playMethod === 'DirectPlay');
     finishPlayerMeasurement('unavailable');
     clearPlayerLoadDeadline();
+    clearPlayerClockDeadline(); playerAwaitingClock = false; showPlayerLoading(false);
     playerNextSeek = null; playerSeekTarget = null;
-    playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: !!(allowAlternate && playerInfo && playerInfo.playMethod === 'DirectPlay') };
+    playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: playerForceHls || switchToHls, details: playerDetails };
     document.getElementById('player-status').textContent = text;
-    document.getElementById('player-toggle').textContent = playerRetry.forceHls ? 'Alternativ starten' : 'Erneut versuchen';
+    document.getElementById('player-toggle').textContent = switchToHls ? 'Alternativ starten' : 'Erneut versuchen';
     playerControls(); focusElement(document.getElementById('player-toggle'));
   }
 
@@ -3526,21 +4172,39 @@
       if (state === 'seeking') {
         if (playerMeasurement) { playerMeasurement.end('seek', 'timeout'); }
         document.getElementById('player-status').textContent = 'Sprung dauert länger. Mit Zurück beenden.';
+        showPlayerLoading(false);
         playerControls();
         return;
       }
       finishPlayerMeasurement('timeout');
       disposePlayerController();
       offerPlayerRetry(state === 'preparing' ? 'Video startet nicht.' : 'Video lädt zu lange nach.', true);
-    }, state === 'buffering' ? 25000 : 18000);
+    }, state === 'buffering' ? 25000 : (state === 'preparing' ? 24000 : 18000));
+  }
+
+  function returnFromPlayer() {
+    var pending = recommendationOnPlayback;
+    stopPlayer();
+    if (!pending || pending.client !== jellyfin || modal !== 'detail') { return; }
+    closeDetail();
+    if (pending.trail) { openConnection(); }
+    if (pending.originFocus && isDisplayed(pending.originFocus)) { focusElement(pending.originFocus); }
+    showRecommendation(pending.item);
+    recommendationView.trail = pending.trail;
+    recStatus('Wiedergabe noch nicht gestartet.');
+    recNode('play-label').textContent = 'Erneut versuchen';
+    recheckOpenRecommendation(recommendationView);
   }
 
   function stopPlayer() {
+    timelineSeekHold = null;
+    recommendationOnPlayback = null;
     var returnToTrailer = playerIsTrailer;
     var returnToClips = playerIsClip;
     playerRevision += 1;
     finishPlayerMeasurement('abort');
     clearPlayerLoadDeadline(); playerRetry = null;
+    clearPlayerClockDeadline(); playerAwaitingClock = false; showPlayerLoading(false);
     playerSeekTarget = null; playerNextSeek = null;
     if (playerTimelineTimer !== null) { window.clearInterval(playerTimelineTimer); playerTimelineTimer = null; }
     document.getElementById('player-exit').style.display = 'none';
@@ -3557,6 +4221,7 @@
     document.getElementById('track-menu').style.display = 'none';
     playerAdapter = null; playerInfo = null; playerStarted = false; playerPosition = 0; playerResumePending = false; playerResumeTarget = 0; playerResumeSeekStarted = false; playerReportsSuppressed = false;
     playerIsTrailer = false; playerIsClip=false;
+    playerDetails = null; playerForceHls = false;
     document.getElementById('player-audio').style.display='inline-block';document.getElementById('player-text').style.display='inline-block';
     document.getElementById('player-view').style.display = 'none';
     if (modal === 'player') { modal = 'detail'; focusElement(document.getElementById(returnToClips ? 'detail-clips' : (returnToTrailer && trailerId ? 'trailer-button' : 'play-button'))); }
@@ -3566,8 +4231,10 @@
     var version;
     var measure;
     var useCache;
+    var detailRetried = false;
+    var lastClock = null;
     var targetId = asTrailer === true ? trailerId : activeMovieId;
-    var cached = detailPlaybackItem;
+    var cached = recovery && recovery.details && recovery.details.id === targetId ? recovery.details : detailPlaybackItem;
     var api = window.webapis && window.webapis.avplay;
     var title = document.getElementById('detail-title').textContent;
     if (!isConnected() || !targetId || playerRequest || playerController) { return; }
@@ -3582,22 +4249,39 @@
     modal = 'player';
     playerIsTrailer = asTrailer === true;
     playerIsClip = false;
-    useCache = cached && cached.id === targetId;
-    measure = playerMeasurement = !playerIsTrailer && window.SMAIRYS_MEASUREMENT ? window.SMAIRYS_MEASUREMENT.start(!!(recovery && recovery.forceHls)) : null;
+    playerAwaitingClock = true;
+    playerForceHls = !!(recovery && recovery.forceHls);
+    useCache = !playerIsTrailer && cached && cached.id === targetId;
+    measure = playerMeasurement = !playerIsTrailer && window.SMAIRYS_MEASUREMENT ? window.SMAIRYS_MEASUREMENT.start(playerForceHls) : null;
     if (measure) { measure.begin('clock'); }
     if (recovery && recovery.position !== null) { playerResumeTarget = recovery.position; playerResumePending = recovery.position > 0; }
     document.getElementById('player-title').textContent = playerIsTrailer ? 'Trailer · ' + title : title;
     document.getElementById('player-status').textContent = 'Filmdaten werden geladen …';
+    showPlayerLoading(true);
     document.getElementById('player-toggle').textContent = 'Pause';
     document.getElementById('player-view').style.display = 'block';
     playerControls(); focusElement(document.getElementById('player-toggle'));
     version = ++playerRevision;
     function startWithDetail(detailError, detail) {
+      var outcome;
+      var retryTimer;
       if (version !== playerRevision || modal !== 'player') { return; }
       playerRequest = null;
+      if (detailError && !detailRetried && !playerIsTrailer) {
+        outcome = measurementOutcome(detailError);
+        if (outcome === 'network' || outcome === 'timeout' || (outcome === 'http' && detailError.status >= 500)) {
+          detailRetried = true;
+          retryTimer = window.setTimeout(function () {
+            if (version === playerRevision && modal === 'player') { playerRequest = jellyfin.movieDetails(targetId, startWithDetail); }
+          }, 500);
+          playerRequest = { abort: function () { window.clearTimeout(retryTimer); } };
+          return;
+        }
+      }
       if (measure) { measure.end('details', detailError || !detail ? measurementOutcome(detailError) : (useCache ? 'cached' : 'ok')); }
       if (detailError && detailError.type === 'unauthorized') { sessionExpired(); return; }
       if (detailError || !detail) { offerPlayerRetry('Filmdaten konnten nicht geladen werden.', false); return; }
+      if (!playerIsTrailer) { playerDetails = detail; }
       playerResumeTarget = playerIsTrailer ? 0 : (recovery && recovery.position !== null ? recovery.position : detail.resumeSeconds);
       playerResumePending = playerResumeTarget > 0;
       document.getElementById('player-status').textContent = 'Videoquelle wird geladen …';
@@ -3614,8 +4298,22 @@
         if (measure) { measure.begin('start'); }
         playerAdapter = window.SMAIRYS_AVPLAY.create(api, {
           resumeBufferSeconds: 12,
-          onTime: function () {
-            if (measure && playerStarted && version === playerRevision && modal === 'player') { measure.end('clock', 'ok'); }
+          onTime: function (milliseconds) {
+            var advanced;
+            if (!playerAwaitingClock || !playerStarted || version !== playerRevision || modal !== 'player' || !playerController || playerController.getState() !== 'playing') { return; }
+            advanced = lastClock !== null && milliseconds > lastClock;
+            lastClock = milliseconds;
+            if (!advanced) { return; }
+            playerAwaitingClock = false;
+            clearPlayerClockDeadline();
+            if (recommendationOnPlayback && recommendationOnPlayback.client === jellyfin && recommendationOnPlayback.movieId === targetId) {
+              recommendations.acknowledge(recommendationOnPlayback.id);
+              recommendationOnPlayback = null;
+            }
+            if (measure) { measure.end('clock', 'ok'); }
+            showPlayerLoading(false);
+            document.getElementById('player-status').textContent = 'Wiedergabe';
+            playerControls();
           }
         });
         playerAdapter.setSubtitleListener(function (duration, text) {
@@ -3658,13 +4356,24 @@
               playerResumePending = false;
             }
             if (!clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
+            showPlayerLoading(playerAwaitingClock);
+            if (playerAwaitingClock && playerClockDeadline === null) {
+              playerClockDeadline = window.setTimeout(function () {
+                playerClockDeadline = null;
+                if (!playerAwaitingClock || version !== playerRevision || modal !== 'player') { return; }
+                finishPlayerMeasurement('timeout');
+                disposePlayerController();
+                offerPlayerRetry('Video startet nicht.', true);
+              }, 10000);
+            }
             preferGermanAudio();
-            document.getElementById('player-status').textContent = seekRate ? (seekDirection > 0 ? 'Vorspulen' : 'Zurückspulen') + ' · ' + (seekRate / 60) + ' Min. pro Sprung · OK stoppen' : 'Wiedergabe';
+            document.getElementById('player-status').textContent = seekRate ? (seekDirection > 0 ? 'Vorspulen' : 'Zurückspulen') + ' · ' + (seekRate / 60) + ' Min. pro Sprung · OK stoppen' : (playerAwaitingClock ? 'Video wird gestartet …' : 'Wiedergabe');
             document.getElementById('player-toggle').textContent = 'Pause';
             if (!playerStarted) { playerStarted = true; if (!playerIsTrailer && !playerIsClip) { rememberPlayedCollection(playerInfo.itemId); } reportPlayer('start'); }
             else if (!seekRate) { reportPlayer('progress'); }
             playerControls();
           } else if (event.state === 'paused') {
+            clearPlayerClockDeadline(); lastClock = null; showPlayerLoading(false);
             if (!clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
             if (clipSeekPending) {
               clipSeekPending=false;
@@ -3676,6 +4385,8 @@
             document.getElementById('player-toggle').textContent = 'Fortsetzen';
             if (!seekRate) { reportPlayer('progress'); } playerControls();
           } else if (event.state === 'buffering' || event.state === 'preparing' || event.state === 'seeking') {
+            clearPlayerClockDeadline(); lastClock = null;
+            showPlayerLoading(true);
             document.getElementById('player-status').textContent = event.state === 'preparing' ? 'Video wird gestartet …' : (event.state === 'seeking' ? 'Springt zur gewählten Stelle …' : 'Video puffert …');
             startPlayerDeadline(version, event.state);
           } else if (event.state === 'error') {
@@ -3685,7 +4396,7 @@
         playerController.load(info.url);
         if (version === playerRevision && playerController) { playerTimer = window.setInterval(function () { if (playerController && playerController.getState() === 'playing' && !seekRate) { preferGermanAudio(); reportPlayer('progress'); } }, 10000); }
       } catch (ignore) { offerPlayerRetry('Wiedergabe nicht verfügbar.', true); }
-      }, null, { forceHls: !!(recovery && recovery.forceHls), retryTransient: true });
+      }, null, { forceHls: playerForceHls, retryTransient: true });
     }
     if (playerIsTrailer) { startWithDetail(null, { resumeSeconds: 0 }); }
     else if (useCache) { startWithDetail(null, cached); }
@@ -3696,7 +4407,7 @@
     var previousIndex;
     var cards;
     var i;
-    cancelDetailRequests(); castRestoreId = '';
+    cancelDetailRequests(); castRestoreId = ''; castRestoreRole = '';
     removeClass(document.querySelector('.detail-panel'), 'is-opening');
     document.getElementById('detail-modal').style.display = 'none';
     setDetailImages('', '');
@@ -3726,6 +4437,9 @@
     var action = element && element.getAttribute('data-action');
     var targetPage = element && element.getAttribute('data-page');
     if (updatePanelOpen) { if (action === 'update-dismiss') { closeUpdatePanel(); } return; }
+    if (modal === 'recommendation') { recommendationAction(action, element); return; }
+    if (action === 'recommendation-inbox' && recommendations && recommendations.enabled()) { openRecommendationInbox(); return; }
+    if (action === 'recommendation-suggest' && recommendations && recommendations.enabled() && activeMovieId) { openRecommendationSender(); return; }
     if (element && element.id === 'player-timeline' && element.getAttribute('aria-disabled') === 'true') { return; }
     if (modal === 'player' && seekRate) { stopFastSeek('Spulen beendet.'); return; }
     if (action === 'login-submit') { submitLogin(); }
@@ -3780,6 +4494,7 @@
     else if (action === 'collection-open') { openCollection(element.getAttribute('data-movie-id')); }
     else if (action === 'home-collection') { openSuggestedCollection(); }
     else if (action === 'home-collection-dismiss') { dismissHomeCollection(); }
+    else if (action === 'home-recent-open') { focusElement(homeCards(homeRails[2])[0]); }
     else if (action === 'collection-actor-open') { openCollectionActor(); }
     else if (action === 'collection-actor-close') { closeCollectionActor(); }
     else if (action === 'collection-actor-clear') { applyCollectionActor('', ''); }
@@ -3836,6 +4551,7 @@
     }
     else if (action === 'discover-search') { openDiscoverSearch(); }
     else if (action === 'movie-retry') { loadMovies(0, false, true); }
+    else if (action === 'watchlist-browse') { setPage('filme'); focusElement(document.getElementById('discover-search')); }
     else if (action === 'home-shortcut-latest') {
       var latestCard = homeCards(homeRails[1])[0];
       if (latestCard) { document.getElementById('home-latest-section').style.display = ''; focusElement(latestCard); }
@@ -3850,6 +4566,7 @@
     else if (action === 'season-open' && seriesContext) { seriesContext.seasonStart = peopleStart; seriesContext.seasonId = element.getAttribute('data-season-id'); seriesContext.seasonName = element.getAttribute('data-season-name'); renderSection(); loadSeriesChildren(0, false); }
     else if (action === 'movie-detail') { openMovie(element.getAttribute('data-movie-id')); if (seriesContext && modal === 'detail') { document.querySelector('.detail-cast').style.display = 'none'; } }
     else if (action === 'actor-select') { openActor(element.getAttribute('data-actor-id'), element.getAttribute('data-actor-name')); }
+    else if (action === 'director-select') { openActor(element.getAttribute('data-actor-id'), element.textContent, 'Director'); }
     else if (action === 'person-read') {
       document.getElementById('person-reading-title').textContent = document.getElementById('person-name').textContent;
       document.getElementById('person-reading').style.display = 'block';
@@ -3874,7 +4591,7 @@
     else if (action === 'clip-mark' && clipSelection && !clipSeekPending && !clipSeekDirty) { var mark=clipSelection.mark(); if (!mark.ok) { document.getElementById('clip-status').textContent=mark.reason==='too-long'?'Maximal 5 Minuten.':'Ende muss nach Start liegen.'; } else { document.getElementById('clip-status').textContent=''; renderClipSelection(); if(mark.state.ready){focusElement(document.getElementById('clip-save'));} } }
     else if (action === 'clip-save') { saveClip(); }
     else if (action === 'play-trailer') { startPlayer(true); }
-    else if (action === 'player-stop') { stopPlayer(); }
+    else if (action === 'player-stop') { returnFromPlayer(); }
     else if (action === 'tracks-audio') { openTrackMenu('AUDIO'); }
     else if (action === 'tracks-text') { openTrackMenu('TEXT'); }
     else if (action === 'tracks-close') { closeTrackMenu(); }
@@ -3940,7 +4657,13 @@
       }
     }
     else if (action === 'player-back' || action === 'player-forward') { if (!seekBy(action === 'player-forward' ? 10 : -10)) { document.getElementById('player-status').textContent = 'Springen nicht verfügbar.'; } playerControls(); }
-    else if (action === 'player-toggle' && playerRetry) { var retryPlayback = playerRetry; stopPlayer(); startPlayer(retryPlayback.trailer, retryPlayback); }
+    else if (action === 'player-toggle' && playerRetry) {
+      var retryPlayback = playerRetry, pendingRecommendation = recommendationOnPlayback;
+      stopPlayer();
+      recommendationOnPlayback = pendingRecommendation;
+      startPlayer(retryPlayback.trailer, retryPlayback);
+      if (modal !== 'player') { recommendationOnPlayback = null; }
+    }
     else if (action === 'player-toggle' && playerController) { if (playerController.getState() === 'playing') { playerController.pause(); } else if (playerController.getState() === 'paused') { playerController.play(); } playerControls(); }
     else if (action === 'close-detail') { closeDetail(); }
     else if (action === 'reading-close') { document.getElementById('reading-view').style.display = 'none'; modal = 'detail'; focusElement(document.getElementById('detail-read')); }
@@ -3965,15 +4688,50 @@
     else if (action === 'save') {
       if (isConnected()) { toggleFavorite(); return; }
       saved[activeItem] = !saved[activeItem];
-      document.getElementById('save-button').textContent = saved[activeItem] ? 'Aus Merkliste entfernen' : 'Merken';
+      document.getElementById('save-button-label').textContent = saved[activeItem] ? 'Aus Merkliste entfernen' : 'Merken';
       document.getElementById('save-button').setAttribute('aria-pressed', saved[activeItem] ? 'true' : 'false');
     }
+  }
+
+  function headerContentTarget(skip) {
+    var retry = nodesForZone('movie-retry')[0];
+    var browse = nodesForZone('watchlist-browse')[0];
+    if (retry && retry !== skip) { return retry; }
+    if (browse) { return browse; }
+    if (headerReturnFocus && headerReturnFocus !== skip && document.getElementById('main-content').contains(headerReturnFocus) && isDisplayed(headerReturnFocus)) {
+      return headerReturnFocus;
+    }
+    if (page === 'start') { return isConnected() ? firstHomeCard() : nodesForZone('hero')[0]; }
+    if (page === 'suche' && !searchActorId && !seriesContext) { return searchInput; }
+    if (searchActorId || seriesContext) { return document.getElementById('actor-back'); }
+    return nodesForZone('favorites-filter')[0] ||
+      visibleCollectionNext() || activeCards()[0] || nodesForZone('classics-back')[0] || currentNav();
   }
 
   function move(key) {
     var zone = focused && focused.getAttribute('data-zone');
     var cards;
     var index;
+    if (modal === 'recommendation') {
+      var choices = recNode('choices');
+      var inChoices = focused && choices.contains(focused);
+      if (recommendationView.mode === 'received') {
+        if (recommendationView.readingTitle && (key === 38 || key === 40)) { recNode('title').scrollTop += key === 40 ? 120 : -120; }
+        else if (key === 37 || key === 39) { moveWithin('recommendation', key === 37 ? -1 : 1); }
+      } else if (inChoices && (key === 38 || key === 40)) {
+        index = indexOfNode(choices.children, focused);
+        var bottomAction = isDisplayed(recNode('send')) && recNode('send').getAttribute('aria-disabled') !== 'true' ? recNode('send') : recNode('close');
+        focusElement(choices.children[index + (key === 38 ? -1 : 1)] || (key === 40 ? bottomAction : focused));
+      } else if (!inChoices && key === 38 && choices.lastElementChild) {
+        focusElement(recommendationView.mode === 'inbox' ? choices.firstElementChild : choices.lastElementChild);
+      } else if (!inChoices && (key === 37 || key === 39)) {
+        var actions = nodesForZone('recommendation').filter(function (button) { return !choices.contains(button); });
+        index = indexOfNode(actions, focused);
+        focusElement(actions[index + (key === 37 ? -1 : 1)] || focused);
+      }
+      if (focused && choices.contains(focused)) { choices.scrollTop = Math.max(0, focused.offsetTop - choices.offsetTop - 60); }
+      return true;
+    }
     if (modal) {
       zone = modal;
       if (modal === 'discover-options') {
@@ -4085,13 +4843,21 @@
       }
       if (focused && focused.tagName === 'INPUT' && (key === 37 || key === 39)) { return false; }
       if (modal === 'detail' && isConnected()) {
-        var detailActions = Array.prototype.filter.call(document.querySelectorAll('.detail-copy [data-zone="detail"]'), isDisplayed);
+        var detailActions = Array.prototype.filter.call(document.querySelectorAll('.detail-copy .modal-actions [data-zone="detail"]'), isDisplayed);
+        var directors = isDisplayed(document.getElementById('detail-directors')) ? document.getElementById('detail-director-list').children : [];
         var detailActionIndex = indexOfNode(detailActions, focused);
+        var directorIndex = indexOfNode(directors, focused);
         if (focused === document.getElementById('detail-close')) {
-          if (key === 40 || key === 39) { focusElement(detailActions[0]); }
+          if (key === 40 || key === 39) { focusElement(directors[0] || detailActions[0]); }
           return true;
         }
-        if (detailActionIndex >= 0 && key === 38) { focusElement(document.getElementById('detail-close')); return true; }
+        if (directorIndex >= 0) {
+          if (key === 37 || key === 39) { focusElement(directors[directorIndex + (key === 37 ? -1 : 1)]); }
+          else if (key === 38) { focusElement(document.getElementById('detail-close')); }
+          else if (key === 40) { focusElement(detailActions[0]); }
+          return true;
+        }
+        if (detailActionIndex >= 0 && key === 38) { focusElement(directors[0] || document.getElementById('detail-close')); return true; }
         if (detailActionIndex >= 0 && (key === 37 || key === 39)) {
           focusElement(detailActions[detailActionIndex + (key === 37 ? -1 : 1)]);
           return true;
@@ -4131,12 +4897,14 @@
       return true;
     }
     if (zone === 'nav') {
-      if (key === 38 && focused && focused.getAttribute('data-page') === 'start') { focusElement(document.getElementById('profile-button')); }
-      else if (key === 38) { moveWithin('nav', -1); }
-      else if (key === 40) { moveWithin('nav', 1); }
-      else if (key === 39 && page === 'filme') { focusElement(document.getElementById('discover-search')); }
-      else if (key === 39 && page === 'klassiker') { focusElement(activeCards()[0] || document.getElementById('classics-back')); }
-      else if (key === 39) { focusElement(page === 'start' ? (isConnected() ? firstHomeCard() : nodesForZone('hero')[0]) : (seriesContext ? (activeCards()[0] || document.getElementById('actor-back')) : (page === 'suche' && !searchActorId ? searchInput : (page === 'merkliste' && isConnected() ? document.getElementById('favorites-filter') : (activeCards()[0] || (page === 'sammlungen' && collectionId && isConnected() ? document.getElementById('collection-actor-filter') : document.getElementById('profile-button'))))))); }
+      if (key === 37) { moveWithin('nav', -1); }
+      else if (key === 39) {
+        var tabs = nodesForZone('nav');
+        if (focused === tabs[tabs.length - 1]) { focusElement(document.getElementById('profile-button')); }
+        else { moveWithin('nav', 1); }
+      }
+      else if (key === 38 && focused.getAttribute('data-page') === 'start') { focusElement(document.getElementById('profile-button')); }
+      else if (key === 40) { focusElement(headerContentTarget()); }
     } else if (zone === 'profile') {
       if (key === 39 && focused.id === 'profile-button' && isDisplayed(document.getElementById('app-update'))) {
         focusElement(document.getElementById('app-update'));
@@ -4146,10 +4914,11 @@
         focusElement(document.getElementById('profile-button'));
         return true;
       }
-      if (key === 37) { var topFilters = nodesForZone('favorites-filter'); focusElement(focused.id === 'profile-button' && topFilters.length ? topFilters[topFilters.length - 1] : (focused.id === 'profile-button' && (searchActorId || seriesContext) ? document.getElementById('actor-back') : currentNav())); }
+      if (key === 37) { var headerTabs = nodesForZone('nav'); focusElement(focused.id === 'profile-button' ? headerTabs[headerTabs.length - 1] : currentNav()); }
+      else if (key === 38 && focused.id === 'actor-back') { focusElement(currentNav()); }
       else if (key === 39 && focused.id === 'actor-back') { focusElement(document.getElementById('profile-button')); }
-      else if (key === 40 && searchActorId) { focusElement(nodesForZone('person')[0] || activeCards()[0] || nodesForZone('movie-retry')[0] || document.getElementById('actor-back')); }
-      else if (key === 40) { focusElement(page === 'start' ? (isConnected() ? firstHomeCard() : nodesForZone('hero')[0]) : (page === 'suche' && !isConnected() ? searchInput : (activeCards()[0] || currentNav()))); }
+      else if (key === 40 && (searchActorId || seriesContext)) { focusElement(nodesForZone('person')[0] || activeCards()[0] || nodesForZone('movie-retry')[0] || document.getElementById('actor-back')); }
+      else if (key === 40) { focusElement(headerContentTarget()); }
     } else if (zone === 'person') {
       if (key === 38) { focusElement(document.getElementById('actor-back')); }
       else if (key === 40) { focusElement(nearestHorizontal(focused, activeCards()) || nodesForZone('movie-retry')[0]); }
@@ -4165,6 +4934,10 @@
       else if (key === 39 && focused.id === 'home-shortcut-latest') { focusElement(document.getElementById('home-shortcut-classics')); }
       else if (key === 38) { focusElement(nearestHorizontal(focused, homeCards(homeRails[0])) || (suggestedCollection && document.getElementById('home-collection')) || document.getElementById('profile-button')); }
       else if (key === 40) { focusElement(nearestHorizontal(focused, homeCards(homeRails[2]))); }
+    } else if (zone === 'home-recent-toggle') {
+      if (key === 40 || key === 39) { focusElement(homeCards(homeRails[2])[0]); }
+      else if (key === 38) { focusElement(document.getElementById('home-shortcut-latest')); }
+      else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'classics-back') {
       if (key === 37) { focusElement(currentNav()); }
       else if (key === 38) { focusElement(document.getElementById('profile-button')); }
@@ -4186,13 +4959,13 @@
         var next = railIndex + step;
         while (next >= 0 && next < homeRails.length && !homeCards(homeRails[next]).length) { next += step; }
         if (next >= 0 && next < homeRails.length) { var otherCards = homeCards(homeRails[next]); focusElement(otherCards[Math.min(index, otherCards.length - 1)]); }
-        else if (key === 38) { focusElement(suggestedCollection ? document.getElementById('home-collection') : document.getElementById('profile-button')); }
+        else if (key === 38) { focusElement(suggestedCollection ? document.getElementById('home-collection') : currentNav()); }
       }
     } else if (zone === 'hero') {
       if (key === 37 && indexOfNode(nodesForZone('hero'), focused) === 0) { focusElement(currentNav()); }
       else if (key === 37) { moveWithin('hero', -1); }
       else if (key === 39) { moveWithin('hero', 1); }
-      else if (key === 38) { focusElement(document.getElementById('profile-button')); }
+      else if (key === 38) { focusElement(currentNav()); }
       else if (key === 40) { focusElement(activeCards()[0]); }
     } else if (zone === 'cards') {
       cards = activeCards();
@@ -4203,12 +4976,13 @@
       }
       else if (key === 39) {
         if (isConnected() && page === 'suche' && !searchActorId && index === cards.length - 1 && peopleStart + cards.length < peopleTotal) { if (seriesContext) { loadSeriesChildren(peopleStart + 5, false); } else { searchPeople(peopleStart + 5, false); } }
-        else if (isConnected() && isMoviePage() && index === cards.length - 1 && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, 0); }
+        else if (isConnected() && isMoviePage() && index === cards.length - 1 && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, 0, false, key); }
         else { focusElement(cards[Math.min(index + 1, cards.length - 1)]); }
       }
       else if (key === 38 && isConnected() && isMoviePage() && movieStart > 0 && !movieNeedsRefresh) { loadMovies(Math.max(0, movieStart - 5), index); }
       else if (key === 38 && page === 'filme') { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
       else if (key === 38 && page === 'klassiker') { focusElement(document.getElementById('classics-back')); }
+      else if (key === 38 && (page === 'sammlungen' || page === 'merkliste') && !collectionId && !nodesForZone('favorites-filter').length) { focusElement(currentNav()); }
       else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (seriesContext ? document.getElementById('actor-back') : (page === 'suche' && !searchActorId ? searchInput : (searchActorId ? (nodesForZone('person')[0] || document.getElementById('actor-back')) : (cardFilters.length ? cardFilters[0] : document.getElementById('profile-button'))))))); }
       else if (key === 40 && isConnected() && isMoviePage() && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, index); }
       else if (key === 40 && page === 'suche' && !searchActorId && searchMode === 'movies') { focusElement(nearestHorizontal(focused, nodesForZone('search-actors')) || nodesForZone('search-actors-retry')[0]); }
@@ -4238,32 +5012,35 @@
         focusElement(nodesForZone('search-mode')[0]);
       }
       else if (key === 37) { return false; }
-      if (key === 38) { focusElement(document.getElementById('profile-button')); }
+      if (key === 38) { focusElement(currentNav()); }
       else if (key === 40) { focusElement(activeCards()[0] || nodesForZone('search-actors')[0] || nodesForZone('search-actors-retry')[0] || currentNav()); }
     } else if (zone === 'collection-next') {
       if (key === 37) { focusElement(currentNav()); }
       else if (key === 38) { focusElement(nodesForZone('favorites-filter')[0] || document.getElementById('profile-button')); }
       else if (key === 40) { focusElement(activeCards()[0] || currentNav()); }
+    } else if (zone === 'watchlist-browse') {
+      if (key === 38) { focusElement(document.getElementById('favorites-filter')); }
+      else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'movie-retry') {
-      if (key === 38) { focusElement(page === 'klassiker' ? document.getElementById('classics-back') : nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
+      if (key === 38) { focusElement(page === 'klassiker' ? document.getElementById('classics-back') : (nearestHorizontal(focused, nodesForZone('favorites-filter')) || currentNav())); }
       else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'favorites-filter') {
       if (key === 37 && indexOfNode(nodesForZone('favorites-filter'), focused) === 0) { focusElement(currentNav()); }
       else if (key === 37) { moveWithin('favorites-filter', -1); }
       else if (key === 39 && indexOfNode(nodesForZone('favorites-filter'), focused) === nodesForZone('favorites-filter').length - 1) { focusElement(document.getElementById('profile-button')); }
       else if (key === 39) { moveWithin('favorites-filter', 1); }
-      else if (key === 38) { focusElement(document.getElementById('profile-button')); }
+      else if (key === 38) { focusElement(currentNav()); }
       else if (key === 40) {
         var movieRetry = document.getElementById('movie-retry');
         if (page === 'filme') { focusElement(isDisplayed(movieRetry) ? movieRetry : nearestHorizontal(focused, activeCards())); }
-        else { focusElement(visibleCollectionNext() || activeCards()[0] || currentNav()); }
+        else { focusElement((isDisplayed(movieRetry) && movieRetry) || visibleCollectionNext() || activeCards()[0] || nodesForZone('watchlist-browse')[0] || currentNav()); }
       }
     } else if (zone === 'search-mode') {
       if (key === 37 && indexOfNode(nodesForZone('search-mode'), focused) === 0) { focusElement(searchInput); }
       else if (key === 37) { moveWithin('search-mode', -1); }
       else if (key === 39) { moveWithin('search-mode', 1); }
       else if (key === 40) { focusElement(activeCards()[0] || nodesForZone('search-actors')[0] || nodesForZone('search-actors-retry')[0] || searchInput); }
-      else if (key === 38) { focusElement(document.getElementById('profile-button')); }
+      else if (key === 38) { focusElement(currentNav()); }
     }
     return true;
   }
@@ -4280,6 +5057,8 @@
 
   document.addEventListener('click', function (event) {
     var target = event.target;
+    recommendationLastInput = Date.now();
+    if (modal === 'recommendation' && !recNode('modal').contains(target)) { return; }
     if (updatePanelOpen && !document.getElementById('update-panel').contains(target)) { return; }
     interruptIntro();
     if (modal === 'welcome') {
@@ -4294,6 +5073,7 @@
 
   document.addEventListener('keydown', function (event) {
     var key = event.keyCode || event.which;
+    recommendationLastInput = Date.now();
     var modalNodes;
     var modalIndex;
     var previousFocus;
@@ -4313,6 +5093,7 @@
       if (key === 10009 || key === 27) { event.preventDefault(); return; }
     }
     if (modal === 'player') {
+      if (key !== 37 && key !== 39) { timelineSeekHold = null; }
       if (seekRate && (key === 13 || key === 10009 || key === 27 || key === 8 || key === 415 || key === 19 || key === 10252)) { event.preventDefault(); stopFastSeek('Spulen beendet.'); return; }
       if (clipSelection) {
         if (key===10009 || key===27 || key===8) { event.preventDefault();closeClipSelection();return; }
@@ -4333,8 +5114,12 @@
       var playerControlsHidden = document.querySelector('.player-controls').style.display === 'none';
       playerControls();
       if (playerControlsHidden && (key === 37 || key === 39)) { event.preventDefault(); if (!seekBy(key === 39 ? 10 : -10)) { document.getElementById('player-status').textContent = 'Springen nicht verfügbar.'; } return; }
-      if (playerControlsHidden && key >= 37 && key <= 40) { event.preventDefault(); return; }
-      if (key === 10009 || key === 27 || key === 8 || key === 413) { event.preventDefault(); stopPlayer(); return; }
+      if (playerControlsHidden && key >= 37 && key <= 40) {
+        focusElement(document.getElementById('player-toggle'));
+        event.preventDefault();
+        return;
+      }
+      if (key === 10009 || key === 27 || key === 8 || key === 413) { event.preventDefault(); returnFromPlayer(); return; }
       if (key === 415 || key === 19 || key === 10252) {
         event.preventDefault();
         if (playerController && ((key === 415 && playerController.getState() === 'paused') || (key === 19 && playerController.getState() === 'playing') || key === 10252)) { activate(document.getElementById('player-toggle')); }
@@ -4346,15 +5131,15 @@
         var timeline = document.getElementById('player-timeline');
         var bottomControls = nodesForZone('player');
         if (focused === timeline) {
-          if (key === 37 || key === 39) { seekBy(key === 39 ? 10 : -10); updatePlayerTimeline(); }
-          else if (key === 38) { focusElement(isDisplayed(clipEntry) ? clipEntry : playerExit); }
+          if (key === 37 || key === 39) { seekTimeline(key); }
+          else if (key === 38) { focusElement(playerExit); }
           else if (key === 40) { focusElement(bottomControls[bottomControls.length - 1]); }
         } else if (focused === playerExit || focused === clipEntry) {
           if (key === 37 && focused === clipEntry) { focusElement(playerExit); }
           else if (key === 39 && focused === playerExit && isDisplayed(clipEntry)) { focusElement(clipEntry); }
           else if (key === 40) { focusElement(focused === playerExit ? document.getElementById('player-toggle') : timeline); }
         } else if (key === 38) {
-          focusElement(isDisplayed(clipEntry) ? clipEntry : playerExit);
+          focusElement(playerExit);
         } else if (key === 39 && focused === bottomControls[bottomControls.length - 1]) {
           focusElement(timeline);
         } else if (key === 37 || key === 39) { moveWithin('player', key === 37 ? -1 : 1); }
@@ -4379,6 +5164,7 @@
     } else if (key === 13) {
       if (event.target && event.target.tagName === 'INPUT') { return; }
       event.preventDefault();
+      if (event.repeat && modal === 'recommendation') { return; }
       if (event.repeat && focused && /^(profile-remove|profile-switch|auth-logout)$/.test(focused.getAttribute('data-action'))) { return; }
       if (pressed && (modal === 'genre-modal' || pressed.getAttribute('data-zone') === 'genre-modal')) { return; }
       clearPressed();
@@ -4387,7 +5173,8 @@
       activate(focused);
     } else if (key === 10009 || key === 27 || (key === 8 && (!event.target || event.target.tagName !== 'INPUT'))) {
       event.preventDefault();
-      if (modal === 'reading') { activate(document.getElementById('reading-close')); }
+      if (modal === 'recommendation') { recommendationAction('recommendation-close', recNode('close')); }
+      else if (modal === 'reading') { activate(document.getElementById('reading-close')); }
       else if (modal === 'person-reading') { activate(document.getElementById('person-reading-close')); }
       else if (modal === 'clip-list') { closeClipList(); }
       else if (modal === 'genre-modal') { closeGenreFilter(); }
@@ -4402,13 +5189,18 @@
       else if (page === 'sammlungen' && collectionId) { backToCollections(); }
       else if (page === 'klassiker') { closeClassics(); }
       else if (page === 'start' && focused && focused.getAttribute('data-zone') === 'home-latest') { focusElement(document.getElementById('home-shortcut-latest')); }
-      else if (page === 'filme' && focused && focused.getAttribute('data-zone') === 'cards') { focusElement(currentNav()); }
+      else if (focused && focused.getAttribute('data-zone') !== 'nav') { focusElement(currentNav()); }
       else if (page !== 'start') { setPage('start'); }
       else { focusElement(currentNav()); }
     }
   });
 
-  document.addEventListener('keyup', function (event) { if ((event.keyCode || event.which) === 13) { clearPressed(); } });
+  document.addEventListener('keyup', function (event) {
+    var key = event.keyCode || event.which;
+    if (key === 13) { clearPressed(); }
+    if (timelineSeekHold && key === timelineSeekHold.key) { timelineSeekHold = null; }
+  });
+  document.getElementById('player-timeline').addEventListener('blur', function () { timelineSeekHold = null; });
   document.addEventListener('visibilitychange', handleVisibility);
   document.addEventListener('webkitvisibilitychange', handleVisibility);
   window.addEventListener('blur', clearPressed);
