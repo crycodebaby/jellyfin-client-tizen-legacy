@@ -27,6 +27,8 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## Wiedergabe
 
+- [ ] Tizen 9 im regulären Betrieb prüfen: Direktstart und HLS an derselben Position messen und Pufferpausen mit dem Verkehr zum Jellyfin-PC abgleichen. Anleitung und Befund im [Player-Testplan](docs/TIZEN_9_PLAYER.md).
+
 - [ ] Geräteprofil mit repräsentativen Medien prüfen. MKV, HEVC und AC3 sind noch keine freigegebenen Fähigkeiten.
 - [ ] Spurwechsel bei pausierter Wiedergabe und Wiederherstellung der Pause verbessern.
 - [ ] Externe Textuntertitel während Transcoding und Bilduntertitel untersuchen.

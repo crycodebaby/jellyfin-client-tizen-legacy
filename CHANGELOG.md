@@ -2,6 +2,29 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.72 · Tizen 9
+
+- Filmvorschläge als HTTPS-Pilot. Installation und Abruf am Neo QLED geprüft. Die Familienabnahme steht aus.
+
+## 0.1.66 · Tizen 9
+
+- Horizontale Hauptnavigation und breitere Ansichten für Filme, Suche, Sammlungen und Merkliste.
+- Positionsanzeigen für Filmreihen und Besetzung. Beim fehlerhaften Nachladen bleibt der Film fokussiert und die Meldung nennt die Taste zum Wiederholen.
+
+## 0.1.63 · Tizen 9
+
+- „Bereits gesehen“ öffnet die Filmreihe beim Navigieren nach unten und klappt nach dem Verlassen wieder ein.
+- Drei sanft pulsierende Lichtpunkte ersetzen den durchlaufenden Balken im Player.
+
+## 0.1.62 · Tizen 9
+
+- Der Player zeigt beim Laden, Puffern und Springen einen animierten Ladebalken. Die Startüberwachung wartet auf eine voranschreitende Filmzeit.
+- Auf der Startseite heißt der Verlauf „Bereits gesehen“.
+
+## 0.1.61 · Tizen 9
+
+- Beim erneuten Start bleiben die Filmdaten, der Fortsetzpunkt und die gewählte Wiedergabeart erhalten. Vorübergehende Fehler beim Abruf der Filmdaten lösen einen automatischen Neuversuch aus.
+
 ## 0.1.60 · Tizen 9
 
 - Der für die Diagnose konfigurierte Testbuild bietet in der Filmvorschau einen HLS-Test. Der normale Wiedergabepfad steht für den Vergleich zur Verfügung.

@@ -10,17 +10,9 @@ Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bl
 
 ## Aktueller Freigabestand
 
-Der Zweig `tizen-9` enthält den eigenständigen Player-Teststand für Samsung Neo QLED mit Tizen 9.0. Er verwendet denselben Paketnamen für datenerhaltende Updates am Zielgerät. Die älteren TV-Testpakete werden im bisherigen Zweig gepflegt. [Player-Testplan](TIZEN_9_PLAYER.md)
+Tizen 9 verwendet das Manifest 0.1.72. Das Pilotpaket mit Filmvorschlägen wurde auf dem Neo QLED installiert, gestartet und in der Geräte-App-Liste bestätigt. Der HTTPS-Abruf vom TV wurde separat geprüft. Versand und Wiedergabe mit Familienprofilen bleiben offen. [Gerätehistorie](TIZEN_BUILD.md)
 
-- Öffentlicher Quellstand: 0.1.55. Der erste Tizen-2.4-TV meldet 0.1.55 nach direkter Apps2Samsung-Installation. Beide XML-Signaturen und 31 Laufzeitdateien des Pakets wurden geprüft. Die neue zentrale Update-Anzeige ist lokal getestet; sie erscheint bei einem späteren Update von dieser Version aus.
-- Der echte Ein-Klick-Pfad 0.1.53 → 0.1.54 ist auf dem ersten TV durch den abgeschlossenen Dienstauftrag, die Versionsmeldung der neu gestarteten App und den Nutzer bestätigt. Der zweite TV bleibt auf dem Kopplungsstand 0.1.53; weitere Updates sind auf Nutzerwunsch vertagt. Die aktuelle Freigabe 0.1.55 gilt ausschließlich für den ersten TV.
-- Der Windows-Dienst ist für die Benutzeranmeldung eingerichtet. Eine eng auf beide TVs begrenzte Firewall-Regel wurde eingerichtet. Ein Start vor Windows-Anmeldung und die Funktion nach einem PC-Neustart sind nicht abgenommen.
-- Die Layoutkorrektur für dreizeilige Filmtitel ist seit 0.1.52 auf beiden TVs installiert. Sichtprüfung am Gerät steht aus. Version 0.1.53 enthält dieselbe Oberfläche mit zusätzlicher Update-Kopplung.
-- Der vollständige lokale Testlauf bestand mit 199 Tests ohne Auslassungen; danach wurden die drei Update-UI-Tests erneut ausgeführt. Details und historische Installationen stehen ausschließlich in [TIZEN_BUILD.md](TIZEN_BUILD.md). Ältere Hinweise auf offene Installationen werden durch den hier genannten Gerätestand ersetzt.
-- Profilwechsel prüft die Zielsitzung vor dem Wechsel. Simulierte Tests prüfen erfolgreiche Wechsel, Serverausfall und ungültige Zielanmeldung.
-- Direktwiedergabe und HLS verwenden denselben Such- und Bestätigungsablauf zum Fortsetzen. Fortschritt bleibt während eines ausstehenden Sprungs unterdrückt. HLS-Zeitbasis und Suchfähigkeit müssen mit echten Medien am TV verifiziert werden.
-- Serverseitiger Tonwechsel versucht, die aktuelle Position nach dem Quellenwechsel wiederherzustellen. Simuliert geprüft, Geräteabnahme offen.
-- Das konservative Geräteprofil bleibt auf MP4/H.264/AAC und 12 Mbit/s beschränkt. HLS verwendet Stereo. Weitere Codecs werden erst nach Medien- und Gerätetests freigegeben.
+Der gemeinsame Tizen-2.4-Katalog und die Serverdienste werden im Legacy-Entwicklungsstand gepflegt. Dieser Zweig trägt die Tizen-9-spezifischen AVPlay-Pufferziele, Fristen, Startwiederholungen und Messfunktionen. Gleiche Funktionen sollen auf beiden TVs gleich bedienbar bleiben. [Player-Testplan](TIZEN_9_PLAYER.md)
 
 ## Codekarte
 
