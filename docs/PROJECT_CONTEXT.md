@@ -4,27 +4,29 @@ Einstieg für Coding-Agenten und Mitwirkende. Produktziele stehen in [ZIELBILD.m
 
 ## Produkt und Plattform
 
-Smairys Mediathek ist eine private Familienmediathek auf Jellyfin. Der vorhandene PC bleibt der aktuelle Server. Ein eigener Heimserver und Fernzugriff sind Zukunftsoptionen. Serien sind intern vorbereitet und standardmäßig im UI verborgen.
+Smairys ist eine private Familienmediathek auf Jellyfin. Der Windows-PC ist der aktuelle Server. Der eigenständige [Web-Port](WEB_APP.md) ist lokal auf dem PC startbar. Privater Fernzugriff und die Abnahme auf iPhone/iPad stehen aus. Smairys Connect dient zur Anmeldung und Steuerung am TV. Serien bleiben standardmäßig verborgen.
 
-Zielgerät ist Samsung UE65KU6099, Tizen 2.4 und WebKit r152340. Laufzeitcode bleibt ES5. HTML/CSS und feste 1920×1080-Oberfläche ohne Framework, Bundler oder externe Laufzeit-CDNs. Fernbedienung, sichtbarer Fokus und Lesbarkeit haben Vorrang. Private Geräteadressen und Signierdaten bleiben außerhalb des Repositorys.
+Zielgerät ist Samsung UE65KU6099 mit Tizen 2.4 und WebKit r152340. TV-Laufzeit: ES5, feste 1920 × 1080 Designfläche, Wiedergabe über Samsung AVPlay. Keine CSS-Variablen, kein CSS Grid und keine ungeprüften Browser-APIs. Ohne Framework, Bundler oder externe Laufzeit-CDNs. Gestaltung für Pfeiltasten, OK und Zurück mit sichtbarem Fokus und aus Sitzabstand lesbarem Text. Desktop-Vorschau prüft Layout und Interaktion, Hardwaretests prüfen WebKit, Bildschirmtastatur und echte Medien. Private Adressen und Signierdaten bleiben außerhalb des Repositorys.
+
+## Lokaler Stand der TV-Oberfläche
+
+Tizen 2.4 und Tizen 9 verwenden dieselbe horizontale Navigation, dieselben Ränder und dieselben Fokuswege. Die Oberfläche bleibt auf einer 1920 × 1080 großen ES5-kompatiblen Bühne. Für den neueren Fernseher gibt es einen separaten Build mit den dort erprobten AVPlay-Puffergrenzen, Startwiederholungen und der Player-Ladeanzeige. Start und Suche zeigen die Position in Filmreihen waagerecht. Katalog, Merkliste, Sammlungen und Filmografien zeigen weitere Reihen senkrecht am Rand. Beim Nachladen bleibt die aktuelle Karte sichtbar und fokussiert. Fokuswege stehen in den [Fokus-Maps](TV_FOCUS_MAPS.md). Geräteabnahme aus Sitzabstand steht aus.
+
+Der lokale Tizen-2.4-Arbeitsstand hält Start, Filme und die zuletzt geöffnete Vorschau kurz im Speicher. Verborgene Poster werden später geladen. Der Wiedergabebericht fasst wartende Zwischenstände zusammen. Regeln, Quellstellen und Messgrenzen stehen in [TV-Performance und Datenfluss](TV_PERFORMANCE.md).
 
 ## Aktueller Freigabestand
 
-- Öffentlicher Quellstand: 0.1.55. Der erste Tizen-2.4-TV meldet 0.1.55 nach direkter Apps2Samsung-Installation. Beide XML-Signaturen und 31 Laufzeitdateien des Pakets wurden geprüft. Die neue zentrale Update-Anzeige ist lokal getestet; sie erscheint bei einem späteren Update von dieser Version aus.
-- Der echte Ein-Klick-Pfad 0.1.53 → 0.1.54 ist auf dem ersten TV durch den abgeschlossenen Dienstauftrag, die Versionsmeldung der neu gestarteten App und den Nutzer bestätigt. Der zweite TV bleibt auf dem Kopplungsstand 0.1.53; weitere Updates sind auf Nutzerwunsch vertagt. Die aktuelle Freigabe 0.1.55 gilt ausschließlich für den ersten TV.
-- Der Windows-Dienst ist für die Benutzeranmeldung eingerichtet. Eine eng auf beide TVs begrenzte Firewall-Regel wurde eingerichtet. Ein Start vor Windows-Anmeldung und die Funktion nach einem PC-Neustart sind nicht abgenommen.
-- Die Layoutkorrektur für dreizeilige Filmtitel ist seit 0.1.52 auf beiden TVs installiert. Sichtprüfung am Gerät steht aus. Version 0.1.53 enthält dieselbe Oberfläche mit zusätzlicher Update-Kopplung.
-- Der vollständige lokale Testlauf bestand mit 199 Tests ohne Auslassungen; danach wurden die drei Update-UI-Tests erneut ausgeführt. Details und historische Installationen stehen ausschließlich in [TIZEN_BUILD.md](TIZEN_BUILD.md). Ältere Hinweise auf offene Installationen werden durch den hier genannten Gerätestand ersetzt.
-- Profilwechsel prüft die Zielsitzung vor dem Wechsel. Simulierte Tests prüfen erfolgreiche Wechsel, Serverausfall und ungültige Zielanmeldung.
-- Direktwiedergabe und HLS verwenden denselben Such- und Bestätigungsablauf zum Fortsetzen. Fortschritt bleibt während eines ausstehenden Sprungs unterdrückt. HLS-Zeitbasis und Suchfähigkeit müssen mit echten Medien am TV verifiziert werden.
-- Serverseitiger Tonwechsel versucht, die aktuelle Position nach dem Quellenwechsel wiederherzustellen. Simuliert geprüft, Geräteabnahme offen.
-- Das konservative Geräteprofil bleibt auf MP4/H.264/AAC und 12 Mbit/s beschränkt. HLS verwendet Stereo. Weitere Codecs werden erst nach Medien- und Gerätetests freigegeben.
+- Tizen 2.4 verwendet das Manifest 0.1.71. Signierte Pilotpakete mit Filmvorschlägen wurden auf beiden Legacy-Zielgeräten installiert. Für Tizen 9 ist 0.1.72 im Zweig `tizen-9` der installierte Pilotstand. Installationen, TLS-Prüfungen und offene Geräteabnahmen stehen in der [Gerätehistorie](TIZEN_BUILD.md).
+- Filmvorschläge haben einen eigenen HTTPS-Dienst mit SQLite. Die TV-Transporte wurden auf den Zielgeräten geprüft. Versand und Wiedergabe mit Familienprofilen bleiben eine eigene Abnahme. [Filmvorschläge](TV_FILMVORSCHLAEGE.md)
+- Die Web-App ist lokal startbar. Ein aktuell laufender Dienst und privater Fernzugriff sind getrennt zu prüfen. [Web-App](WEB_APP.md)
+- Direktwiedergabe und HLS verwenden denselben Ablauf zum Fortsetzen. HLS-Sprünge und Tonwechsel brauchen Prüfungen mit echten Medien. Das Legacy-Geräteprofil bleibt auf MP4/H.264/AAC mit 12 Mbit/s begrenzt.
 
 ## Codekarte
 
 | Bereich | Einstieg |
 | --- | --- |
 | UI, Fokus, Sitzungskoordination | app.js, index.html, styles.css |
+| Responsive Web-App und privater Web-Dienst | web/app.js, web/player.js, web/server.cjs |
 | Texte und Auswahl | banner-texts.js, selectBanner in app.js |
 | Jellyfin-Transport und Datenmodelle | jellyfin-http.js, jellyfin-client.js |
 | Wiedergabezustände und Samsung-Adapter | playback.js, avplay-adapter.js |

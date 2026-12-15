@@ -4,6 +4,10 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## Nächste Geräteabnahme
 
+- [x] Fokusrahmen, Scroll-Pfeile, Listenende und gefühltes Tempo auf dem ersten Tizen-2.4-TV mit 0.1.67 bestätigen. Die gemeldete Wartezeit auf die Besetzung wird separat geprüft.
+- [x] 0.1.68 auf dem ersten Tizen-2.4-TV durch den Nutzer abnehmen lassen.
+- [ ] Wiederaufnahme nach gezielt ausgelöstem WLAN-Aussetzer und die übrigen Geräte aus Sitzabstand prüfen. Suchfeld/TV-Tastatur, Profil mit Update, lange Namen und echte Poster kontrollieren.
+
 - [ ] Filmografie-Korrektur in 0.1.52 auf beiden Tizen-2.4-TVs prüfen (Update und Start bestätigt): Eine Person mit mindestens vier Filmreihen öffnen, zu einer Reihe mit dreizeiligem Filmtitel wechseln und sicherstellen, dass Jahr und Status das nächste Poster nicht überlagern. Vor- und zurückblättern.
 
 - [ ] Gemeinsame Suche am aktuellen TV-Stand prüfen: Titel und Schauspielernamen suchen, zwischen Trefferreihen wechseln und aus einer Personenseite zur vorherigen Suchkarte zurückkehren.
@@ -21,24 +25,38 @@ Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele i
 
 ## TV-UI und Bedienung
 
+- [ ] Installierten Filmvorschlag-Pilot auf beiden Tizen-Zielen mit echten Profilen abnehmen. Versand, Anzeige nach Neustart sowie bestätigten Playerstart prüfen. [Entwurf zu Popup, Zustellung und Prüffällen](docs/TV_FILMVORSCHLAEGE.md).
+
+- [ ] „Gerade läuft“ mit freiwilliger Wiedergabefreigabe als TV-Pilot umsetzen und abnehmen. Gestaltung, Grenzen und Prüffälle stehen im [Entwurf zur Wiedergabeaktivität](docs/TV_LIVE_ACTIVITY.md).
+
 - [ ] Neue Personenseite mit Lebensdaten, Biografievorschau und Filmografie auf Tizen aus Sitzabstand abnehmen. Die Vorschau prüft 1080p, ein kleineres PC-Fenster und den Fokus aus Film und Suche.
 - [ ] Ladefokus bei verzögerter Antwort außerhalb der Filmübersicht und des Genredialogs prüfen, insbesondere in Sammlungen.
 - [ ] Offene Gestaltungspunkte anhand der [Fokus-Maps](docs/TV_FOCUS_MAPS.md) am Gerät abnehmen.
 
 ## Wiedergabe
 
+- [ ] Filmreihen nach inkonsistenten Jellyfin-Seiten wiederherstellen, den Fokus halten und eine erreichbare Wiederholung anbieten.
+- [ ] Einen begrenzten, neustartfesten Diagnosepuffer für Player- und Navigationsfehler entwickeln.
+
+- [ ] Tizen-2.4-Datenpfad mit kaltem und warmem Cache am TV messen. Tastendruck bis Rahmen, erstes Poster, erstes Videobild, Pufferpausen und Stoppmeldung getrennt erfassen. [TV-Performance und Datenfluss](docs/TV_PERFORMANCE.md).
+
 - [ ] Geräteprofil mit repräsentativen Medien prüfen. MKV, HEVC und AC3 sind noch keine freigegebenen Fähigkeiten.
 - [ ] Spurwechsel bei pausierter Wiedergabe und Wiederherstellung der Pause verbessern.
 - [ ] Externe Textuntertitel während Transcoding und Bilduntertitel untersuchen.
-- [ ] Wiederholung fehlgeschlagener Fortschrittsmeldungen und Offline-Verhalten entwickeln.
+- [x] Kurzzeitige Fehler beim Senden von Fortschritt und Stopp begrenzt wiederholen. Browser-Tests decken Wiederholung, neuere Positionen und Profilwechsel ab. [TV-Performance](docs/TV_PERFORMANCE.md).
+- [ ] Wiederaufnahme nach echtem WLAN-Aussetzer und nach längerem Ausfall am Gerät prüfen. Eine dauerhafte Offline-Warteschlange steht aus.
 - [ ] Serien bei Bedarf abnehmen. Bis dahin bleibt `enableSeries` aus.
 
 ## Konten und Betrieb
 
 - [ ] Passwort-Fallback und sichere Tokenablage auf Tizen prüfen.
-- [ ] Profilbilder anbinden und gespeicherte Profile gezielt entfernen können.
-- [ ] Ein-Klick-Update auf dem zweiten Tizen-2.4-TV an einem späteren Termin prüfen; dieser bleibt auf Nutzerwunsch auf 0.1.53. Erster TV: 0.1.53 → 0.1.54 ist technisch und durch Nutzer bestätigt, inzwischen 0.1.55 direkt installiert. Neue Update-Anzeige bei einem Folgeupdate aus 0.1.55 heraus am Gerät abnehmen. Profilerhalt, Standby und Windows-Neustart separat prüfen. Tizen 9 separat koppeln und prüfen. [TV-Updates](docs/TV_UPDATES.md).
-- [ ] Plattformunabhängige Geräteprofile und mobile Oberfläche vorbereiten.
+- [ ] Namentliches Abmelden und Profilauswahl danach am Tizen-Gerät abnehmen. QR-Fallback bei einem nicht erreichbaren Connect-Dienst prüfen.
+- [ ] Registrierten Connect-Autostart nach Windows-Neustart prüfen. Erneuten QR-Versuch und Ablauf auf dem ersten Tizen-2.4-TV mit Handy abnehmen. [Handy-Verbindung](docs/PHONE_COMPANION.md).
+- [ ] Jellyfin läuft im interaktiven Windows-Konto. Im Wartungsfenster eine echte Sicherung getrennt wiederherstellen, den automatischen Start von Jellyfin und Smairys einrichten und vor der Windows-Anmeldung abnehmen. [Heimserver](docs/HOME_SERVER.md).
+- [ ] Profilbilder anbinden.
+- [ ] Ein-Klick-Update auf dem zweiten Tizen-2.4-TV bei einem Folgeupdate prüfen. 0.1.56 wurde dort direkt installiert. Auf dem ersten TV ist 0.1.53 → 0.1.54 bestätigt und 0.1.55 direkt installiert. Neue Update-Anzeige, Profilerhalt, Standby und Windows-Neustart prüfen. Tizen 9 separat koppeln und prüfen. [TV-Updates](docs/TV_UPDATES.md).
+- [x] Responsiven Web-Port mit eigenem Jellyfin-Geräteprofil, Anmeldung, Filmstartseite, Suche, Detailansichten und Wiedergabe bereitstellen. [Web-App](docs/WEB_APP.md).
+- [ ] Web-App privat über HTTPS erreichbar machen. Installierte PWA und echte Wiedergabe auf iPhone/iPad abnehmen. [Web-App](docs/WEB_APP.md).
 
 ## Clips, Fernzugriff und Serverumzug
 

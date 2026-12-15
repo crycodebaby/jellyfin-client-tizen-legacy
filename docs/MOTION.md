@@ -20,7 +20,7 @@ Nach erfolgreicher automatischer Anmeldung zeigt die App kurz den Profilnamen. B
 
 Der Orbit erscheint erst nach 200 ms bei einer noch laufenden Verbindungsprüfung. Eine zweite Prüfung währenddessen wird verhindert. Erfolg, Fehler und Zeitüberschreitung beenden den Ladezustand. Beim Verlassen des Dialogs oder Ändern der Adresse wird die Anfrage abgebrochen und ihre spätere Antwort verworfen. In den Modi Reduziert und Aus bleibt die Anzeige statisch.
 
-Der experimentelle Filmpfad zeigt beim Nachladen einen Textstatus und begrenzt die Anzeige auf fünf Karten. Bildladeverhalten und tatsächliche Ressourcenlast müssen auf dem Zielgerät gemessen werden; weitere Optimierungen sollten sich an diesen Messungen orientieren.
+Die aktive Filmreihe zeigt bis zu fünf Karten. Der Status beim Nachladen und das Wiederverwenden von Reihen sind in [TV-Performance und Datenfluss](TV_PERFORMANCE.md) beschrieben. Bildladeverhalten und tatsächliche Ressourcenlast müssen auf dem Zielgerät gemessen werden.
 
 ## Lokale Diagnose
 

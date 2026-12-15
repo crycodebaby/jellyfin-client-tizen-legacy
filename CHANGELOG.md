@@ -2,6 +2,53 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.71 · Tizen 2.4
+
+- Auf beiden Legacy-TVs steht der Filmvorschlag-Pilot über den per HTTPS erreichbaren Heimdienst zur Nutzerprüfung bereit.
+
+## 0.1.69 · Tizen 2.4
+
+- Gesehene Filme in der Merkliste erscheinen mit einem grünen Haken unter dem Poster. Die Merkliste fragt den Gesehen-Status ausdrücklich bei Jellyfin ab.
+
+## 0.1.68 · Tizen 2.4
+
+- Die Filmvorschau lädt Besetzung und Regie vor dem großen Hintergrund und der Trailer-Abfrage.
+- Der Schauspielerfilter beantwortet Namenssuchen auch während der Berechnung der Rangliste.
+- Fortschritt und Stopp werden nach kurzen Netzwerk- oder Serverfehlern begrenzt erneut gesendet.
+
+## 0.1.67 · Tizen 2.4
+
+- Horizontale Hauptnavigation und Positionsanzeigen für Filmreihen und Besetzung.
+- Start, Filme und die zuletzt geöffnete Filmvorschau nutzen kurzzeitig bereits geladene Daten. Verborgene Poster laden bei Bedarf.
+- Bei langsamen Serverantworten fasst der Player wartende Zwischenstände derselben Wiedergabe zusammen.
+
+## 0.1.66 · Tizen 9
+
+- Horizontale Hauptnavigation und breitere Ansichten für Filme, Suche, Sammlungen und Merkliste.
+- Positionsanzeigen für Filmreihen und Besetzung. Beim fehlerhaften Nachladen bleibt der Film fokussiert und die Meldung nennt die Taste zum Wiederholen.
+
+## 0.1.65
+
+- In der Filmvorschau öffnen Regie-Namen die Filmografie der jeweiligen Person. Beim Zurückgehen kommt der Fokus zum gewählten Namen zurück.
+- In der Zeitleiste springt kurzes Drücken um 10 Sekunden. Beim Halten erhöht sich die Schrittweite auf 30 Sekunden und nach zehn Sekunden auf 40 Sekunden.
+
+## 0.1.64
+
+- Die Merkliste zeigt leere und gefilterte Ergebnisse gut lesbar direkt unter ihrer Überschrift.
+- „Bereits gesehen“ öffnet sich auf Start beim Navigieren nach unten und klappt beim Verlassen ein.
+- Im Player führt Hoch vom sichtbaren HUD zum Zurück-Pfeil. Rechts vom Pfeil ist bei Pause die Clip-Funktion erreichbar.
+- Smairys Connect öffnet Filmvorschauen am Handy. Dort lassen sich Filme für das aktive TV-Profil merken und wieder von der Merkliste entfernen.
+
+## 0.1.57
+
+- Startkacheln für Klassiker und zuletzt hinzugefügte Filme mit breitflächigen Kinomotiven und deutlicherem TV-Fokus. Größere Schrift für Kacheln, Filmkarten auf Start und die Anmeldung.
+- Connect bietet nach einem Verbindungsfehler einen direkt fokussierten Neuversuch. Der manuelle Jellyfin-Code bleibt bei einem fehlgeschlagenen QR-Abruf gültig.
+
+## 0.1.56
+
+- Gespeicherte Profile lassen sich namentlich abmelden. Die TV-Anmeldung bietet verbleibende Profile direkt zur Auswahl an.
+- Quick Connect überbrückt kurze Verbindungsfehler und zeigt bei QR-Problemen den manuellen Jellyfin-Code, solange er gültig ist.
+
 ## 0.1.55
 
 - Update-Start mit zentraler, fernsehgerecht lesbarer Anzeige, Versionsnummer und drei tatsächlichen Phasen statt nur einem kleinen Statustext. Erledigte Schritte erhalten Häkchen. Keine geschätzten Prozentwerte.

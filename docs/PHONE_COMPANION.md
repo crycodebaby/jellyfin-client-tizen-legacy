@@ -8,24 +8,31 @@ Ein Prototyp aus TV-Brücke, lokalem Begleitdienst und Handy-Seite ist implement
 
 Nach einer später gemeldeten fehlgeschlagenen Kopplung wurde ein noch laufender alter Begleitdienst als Versionskonflikt festgestellt und durch die aktuelle Version ersetzt. Eine lokale Prüfung bestätigte neue Kopplung, QR-Erzeugung, Gerätebezeichnung und Einmaligkeit des Codes. Der Nutzer bestätigte anschließend, dass die Handyverbindung wieder funktioniert. Ein Dienstneustart beendet bestehende Verbindungen; danach muss ein neuer QR-Code am TV geöffnet und gescannt werden.
 
+## Filmvorschau
+
+In der Film- oder Schauspielersuche öffnet ein Tipp auf ein Filmplakat die Vorschau. Sie zeigt Handlung, Erscheinungsjahr, Laufzeit und Besetzung, soweit Jellyfin diese Angaben liefert. Die Filmtreffer zeigen nur Poster. In der Vorschau lassen sich Filme auf der Jellyfin-Merkliste des aktiven TV-Profils speichern, wieder entfernen und am Fernseher abspielen. Der TV lädt die Details mit dem aktiven Profil und gibt nur ausgewählte Filmdaten über den Connect-Dienst weiter. Für die Vorschau brauchen TV-App und Connect-Dienst einen Stand mit Unterstützung für die Detailabfrage.
+
 ## Datenfluss
 
 - Der TV bleibt bei Jellyfin angemeldet. Bei der Anmeldung über den TV-QR nimmt der Begleitdienst die Jellyfin-Zugangsdaten einmalig vom Handy entgegen, meldet sich kurz bei Jellyfin an und bestätigt Quick Connect; anschließend wird diese zusätzliche Jellyfin-Sitzung abgemeldet. Für die laufende Verbindung vermittelt der Dienst begrenzte Such- und Wiedergabenachrichten.
 - Der QR-Code enthält die Adresse des lokalen Dienstes und einen zufälligen, einmal verwendbaren Kopplungsschlüssel. Dieser Schlüssel ist selbst ein Zugang zur Verbindung und darf nicht protokolliert oder geteilt werden. Er läuft nach zwei Minuten ab und wird nach dem ersten Scannen ungültig.
 - Das Handy erhält eine kurzlebige Berechtigung für die Vermittlung; der Jellyfin-Token der kurzzeitigen Anmeldung wird nicht an die Handyseite weitergegeben. Der TV erlaubt Wiedergabewünsche nur für zuvor über die Kopplung gelieferte Film-IDs. Beim Abmelden am TV wird die Kopplung beendet; ein längerer Ausfall des TV beendet sie ebenfalls.
-- Nach bestätigter Kopplung kann der Handy-Tab seine Relay-Berechtigung im nicht nachweislich verschlüsselten Tab-Speicher halten und nach Neuladen beim Dienst erneut prüfen. Widerruf und Ablauf löschen sie; ohne Tab-Speicher bleibt die gewöhnliche Kopplung nutzbar. Der Dienst begrenzt auch aktive Sitzungen auf 24 Stunden und verlangt weiterhin beide Lebenszeichen innerhalb von 60 Sekunden. Ob Safari im Hintergrund rechtzeitig antwortet, muss am iPhone geprüft werden.
-- Das Profil zeigt die Einladung zu Smairys Connect und nach der Kopplung den übermittelten Gerätenamen. Der Handy-Browser erkennt gegebenenfalls nur die Geräteart (zum Beispiel „iPhone“), nicht zuverlässig das genaue Modell; dieses kann am Handy freiwillig als Name eingegeben werden. Der Name bleibt nur für die laufende Verbindung im Speicher des Dienstes. Bleibt das Handy 60 Sekunden ohne Verbindung zum Dienst, läuft die Sitzung aus; manche Browser pausieren die Seite im Hintergrund. Die Anzeige und der erneute Verbindungsaufbau sind auf echten Geräten noch zu prüfen.
-- `companion/relay.cjs` stellt die Handy-Seite und den Vermittler bereit. Die QR-Grafik wird lokal durch `companion/qr.py` mit Python und ReportLab erzeugt; keine externe QR-Website oder CDN wird benötigt. `scripts/start-phone-companion.ps1` bereitet den Start als versteckten lokalen Prozess vor. Der Dienst läuft nicht automatisch nach einem Computer-Neustart.
+- Nach der Kopplung kann der Browser-Tab seine Relay-Berechtigung beim Neuladen wiederverwenden. Connect pausiert die Abfragen, wenn der Tab verborgen ist, und fragt beim Zurückkehren oder nach Wiederherstellung des Netzes sofort erneut ab. Die Kopplung bleibt bis zu 24 Stunden im laufenden Dienst gültig, solange der TV innerhalb von 60 Sekunden ein Lebenszeichen sendet. Abmelden, Trennen, ein längerer TV-Ausfall und Dienstneustart beenden die Sitzung weiterhin. Ereignisse wie Abspielbefehle verfallen nach 15 Sekunden.
+- Das Profil zeigt den übermittelten Gerätenamen. Der Name lässt sich auf der Handy-Seite anpassen und bleibt für die laufende Kopplung im Speicher des Dienstes. Das Wiederverbinden nach iPad- oder iPhone-Standby ist im Browser simuliert. Die Prüfung auf einem echten iPad oder iPhone steht aus.
+- `companion/relay.cjs` stellt die Handy-Seite und den Vermittler bereit. Die QR-Grafik wird lokal durch `companion/qr.py` mit Python und ReportLab erzeugt. `scripts/start-phone-companion.ps1` startet den Dienst manuell und prüft `/health`. `scripts/register-phone-companion.ps1` registriert den Hintergrundstart mit begrenztem Wiederanlauf nach einem Startfehler. Der Standard ist der Start bei Anmeldung. Die Option `-RunBeforeLogon` richtet den Start beim Hochfahren ein. Beide Skripte verwenden die private LAN-Adresse des PCs als `-ServerAddress`. [Windows-Betrieb](HOME_SERVER.md#windows-server-ohne-anmeldung).
 - Standardmäßig leitet der TV den Connect-Host aus seiner editierbaren Jellyfin-Adresse ab und verwendet Port 8787. Ein lokales Mapping kann die Adresse [überschreiben](SERVER_CONNECTIONS.md). Der vorbereitete Startweg unterstützt zunächst einen lokalen Jellyfin-Server über IPv4 und HTTP auf demselben Computer.
 
-Die Datenübertragung erfolgt derzeit über HTTP im lokalen Netzwerk und ist **nicht verschlüsselt**. Wer den QR-Code oder den einmaligen Kopplungsschlüssel mitliest, kann während seiner Gültigkeit die Verbindung übernehmen und Filme auf dem TV starten. Die Architektur ist nur für ein vertrauenswürdiges lokales Netz vorgesehen; TLS, dauerhafte Einrichtung und umfassende Sicherheitsprüfung bleiben offen.
+Die Datenübertragung erfolgt derzeit über unverschlüsseltes HTTP im lokalen Netzwerk. Wer den QR-Code oder den einmaligen Kopplungsschlüssel mitliest, kann während seiner Gültigkeit die Verbindung übernehmen und Filme auf dem TV starten. Die Architektur ist für ein vertrauenswürdiges lokales Netz vorgesehen. TLS und eine umfassende Sicherheitsprüfung bleiben offen.
+
+Bei einem vorübergehenden Netzfehler fragt der TV mit zunehmenden Abständen weiter ab. Solange der Dienst die Kopplung noch kennt, verwendet der TV dieselbe Sitzung. Nach einer beendeten Kopplung oder einem abgelaufenen QR-Code bietet der TV einen neuen QR-Code an.
 
 ## Prüfstand und weitere Schritte
 
 1. Die lokale Testsuite prüft einmalige und abgelaufene Kopplungen, begrenzte Ereignisse, Abmeldung, unerlaubte Ursprünge, die mobile Suche, Schauspieler und einen Wiedergabewunsch an einen simulierten TV-Player.
 2. Den Begleitdienst im gewünschten Netzwerk starten und seine Erreichbarkeit von TV und Handy prüfen; Firewall und passende lokale Adresse können dies verhindern.
 3. Bei Änderungen ein passendes privates WGT prüfen und installieren. QR-Scan, Filmübersicht, Schauspielersuche und Filmstart wurden bereits bestätigt; Abbruch, Trennen, Ablauf und erneute Kopplung bleiben auf echten Geräten zu prüfen.
-4. Automatische Bereitstellung nach PC-Neustart und verschlüsselten Transport gezielt entscheiden. Keine Zugangsdaten, Mediennamen, Kopplungsschlüssel oder Geräteadressen protokollieren.
+4. Automatischen Start nach einem echten Windows-Neustart prüfen. Beim Startfehler helfen der Aufgabenstatus und `.build/connect-task.log`. Für den manuellen Start liegen die Servicefehler in `.build/connect-stderr.log`.
+5. Bei Ausfall des QR-Dienstes lässt sich der aktuell gültige Code in Jellyfin unter Quick Connect bestätigen. Die TV-Passwortanmeldung bleibt erreichbar. Beim erneuten QR-Versuch wird der gültige Jellyfin-Code weiterverwendet. Nach Ablauf kann auf dem TV ein neuer QR-Code erzeugt werden.
 
 ## Quellen
 
@@ -34,7 +41,7 @@ Die Datenübertragung erfolgt derzeit über HTTP im lokalen Netzwerk und ist **n
 
 ## Persönliche Filmclips
 
-Die optionale lokale Konfiguration .private/clip-settings.local.json aktiviert den Clipdienst und legt Jellyfin-Adresse, zulässige Medienwurzeln, FFmpeg und die separate Clipablage fest. Sie gehört nicht ins Repository. Der Start über scripts/start-phone-companion.ps1 lädt sie, wenn vorhanden. Der Dienst startet weiterhin nicht automatisch nach einem PC-Neustart.
+Die optionale lokale Konfiguration .private/clip-settings.local.json aktiviert den Clipdienst und legt Jellyfin-Adresse, zulässige Medienwurzeln, FFmpeg und die separate Clipablage fest. Sie gehört nicht ins Repository. Sowohl der manuelle als auch der registrierte Start laden sie, wenn vorhanden.
 
 Für jeden Auftrag, Katalogzugriff und jede Dateianfrage prüft der Dienst den Jellyfin-Benutzer und dessen Zugriff auf den Film. Dateien liegen getrennt nach Benutzer und Film; Pfade kommen ausschließlich vom Server. Ein kurzes, an den Netzwerkclient gebundenes Wiedergabeticket verbleibt höchstens zehn Minuten im Speicher. Die vorhandene HTTP-Verbindung überträgt auch den Jellyfin-Sitzungstoken unverschlüsselt und schützt nicht vor Mitlesen im lokalen Netz.
 

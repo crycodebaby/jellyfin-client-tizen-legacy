@@ -22,7 +22,7 @@ Nur relevante Abschnitte und Quellstellen laden. Maps bei Navigationsänderungen
 
 **Produktwünsche:** wenige Tastendrücke, unmittelbare Reaktion, erkennbare Poster und Personen aus ungefähr 5–6 Metern. Kein Trailer-Autoplay oder ständig wechselnder Hintergrund. Serien standardmäßig unsichtbar. Jahr auf Filmkarten erhalten; Endzeit kurz als „Endet um … Uhr“. Persönliche, freche Begrüßungen sind gewünscht. Kürze Fülltext, ohne Humor, nötige Labels oder hilfreiche Fehlermeldungen pauschal zu löschen.
 
-**Veränderbare Gestaltung:** Palette, Akzent, Sidebar, Kopfbereich, Rundungen, Kartenformen, Abstände, Typografie und Dialogaufbau dürfen sich verbessern. Markenassets und Lizenzgrenzen beachten. Bestehende Tokens konsistent weiterentwickeln; ihre heutigen Werte sind kein unveränderlicher Standard.
+**Veränderbare Gestaltung:** Palette, Akzent, Hauptnavigation, Kopfbereich, Rundungen, Kartenformen, Abstände, Typografie und Dialogaufbau dürfen sich verbessern. Markenassets und Lizenzgrenzen beachten. Bestehende Tokens konsistent weiterentwickeln; ihre heutigen Werte sind kein unveränderlicher Standard.
 
 ## Vor dem Entwurf
 
@@ -37,7 +37,7 @@ Bei größeren Änderungen zwei unterschiedliche Kompositionen skizzieren. Anhan
 
 - Genau ein sichtbarer Fokus. Aktiver Bereich, fokussierte Aktion und gewählter Filter bleiben unterscheidbar.
 - Fokus folgt der sichtbaren Geometrie. Keine lineare DOM-Navigation für ein räumliches Raster.
-- Links vom ersten Film führt zur Sidebar. Rechts darf zur nächsten Filmgruppe weiterführen; Auf/Ab erhalten möglichst die Spalte. Sammlungs- und Dialogkontext bei Zurück ausdrücklich planen.
+- Links vom ersten Film führt zum aktiven Bereich in der Kopfleiste. Rechts darf zur nächsten Filmgruppe weiterführen; Auf/Ab erhalten möglichst die Spalte. Sammlungs- und Dialogkontext bei Zurück ausdrücklich planen.
 - Start + oben erreicht Profil. Hauptnavigation und Filter bleiben kurz erreichbar.
 - Schließen stellt den auslösenden Fokus wieder her. Fehlt das Element, einen sichtbaren sinnvollen Ersatz wählen.
 - Laden, Fehler, leere Ergebnisse und Profilwechsel berücksichtigen. Späte Antworten dürfen den gerade gewählten Fokus nicht überraschend übernehmen.

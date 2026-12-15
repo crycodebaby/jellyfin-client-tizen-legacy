@@ -1,6 +1,6 @@
 # Fokus-Maps der TV-Oberfläche
 
-Stand: lokaler Quellstand nach 0.1.43. Dies ist eine Beschreibung des Ist-Verhaltens mit ausdrücklich getrennten Zieländerungen. Kein Laufzeitcode. Nach Navigationsänderungen mit `move`, dem `keydown`-Handler in app.js und den Verhaltenstests abgleichen.
+Stand: lokaler Quellstand mit horizontaler Kopfnavigation. Dies ist eine Beschreibung des Ist-Verhaltens mit ausdrücklich getrennten Zieländerungen. Kein Laufzeitcode. Nach Navigationsänderungen mit `move`, dem `keydown`-Handler in app.js und den Verhaltenstests abgleichen.
 
 **Nachweise:** B = mit Browser und Pfeiltasten beobachtet; Q = aus Quellcode abgeleitet; T = isolierter Verhaltenstest. Die Browserprüfung nutzte 1920×1080 und eine vorhandene Anmeldung. Kein neuer TV-Test, kein echter Filmstart, keine Änderung an Benutzerkonten oder Wiedergabefortschritt. Private Namen und Medien sind abstrahiert.
 
@@ -8,14 +8,15 @@ Stand: lokaler Quellstand nach 0.1.43. Dies ist eine Beschreibung des Ist-Verhal
 
 ```mermaid
 flowchart LR
-  N[Sidebar: aktiver Bereich] -->|rechts auf Start| H[Weiterschauen oder erste Kachel]
+  N[Kopfleiste: aktiver Bereich] -->|runter auf Start| H[Weiterschauen oder erste Kachel]
   N -->|oben auf Start| P[Profil]
-  P -->|links ohne Kopfzeilenfilter| N
+  P -->|links| M[Merkliste]
+  M -->|rechts| P
   P -->|unten auf Start| H
   P -->|rechts bei Update| U[Download]
   U -->|links| P
   H -->|links am ersten sichtbaren Film ohne Vorgängerseite| N
-  H -->|oben in erster Reihe ohne Tipp| P
+  H -->|oben in erster Reihe ohne Tipp| N
   H -->|oben mit sichtbarem Tipp| T[Banneraktion]
   T -->|unten| H
   H -->|unten von Weiterschauen| K[Zuletzt hinzugefügt oder Old but Gold]
@@ -23,9 +24,9 @@ flowchart LR
   R -->|Zurück| K
 ```
 
-T: Rechts von Start fokussiert „Weiterschauen“ oder bei leerer Reihe „Zuletzt hinzugefügt“. Runter von „Weiterschauen“ erreicht die waagerecht nächste Kachel. OK auf „Zuletzt hinzugefügt“ öffnet die vorhandene Filmreihe. „Old but Gold“ öffnet eine eigene Ansicht mit Filmen bis einschließlich 2007. Zurück führt zur jeweiligen Kachel. Die Rückkehr zur ersten Reihe zeigt die Begrüßung. Oben erreicht die Banneraktion, sofern vorhanden, sonst das Profil. Am linken Rand einer weitergeblätterten Heimreihe lädt links die Vorgängerseite.
+T: Runter von Start fokussiert „Weiterschauen“ oder bei leerer Reihe „Zuletzt hinzugefügt“. Runter von „Weiterschauen“ erreicht die waagerecht nächste Kachel. OK auf „Zuletzt hinzugefügt“ öffnet die vorhandene Filmreihe. „Old but Gold“ öffnet eine eigene Ansicht mit Filmen bis einschließlich 2007. Zurück führt zur jeweiligen Kachel. Die Rückkehr zur ersten Reihe zeigt die Begrüßung. Oben erreicht die Banneraktion, sofern vorhanden, sonst den aktiven Menüpunkt. Am linken Rand einer weitergeblätterten Heimreihe lädt links die Vorgängerseite.
 
-Sidebar hoch/runter wechselt den Fokus, OK aktiviert den Bereich. Rechts betritt den aktuell geöffneten Inhalt, aktiviert nicht automatisch die nur fokussierte andere Sidebar-Zeile. Q: `move`, `activate`, `firstHomeCard`.
+Links und rechts wechseln den Fokus in der Kopfleiste. OK aktiviert den Bereich. Runter betritt den aktuell geöffneten Inhalt und stellt die letzte noch sichtbare Karte wieder her. Die aktive Seite hat eine Linie. Ein eigener Rahmen zeigt den Fokus. Q: `move`, `activate`, `headerContentTarget`.
 
 Vom Sammlungsvorschlag führt Rechts zum Ausblenden-Symbol und Links zurück zum Vorschlag. OK auf dem Symbol entfernt den lokalen Vorschlag und gibt den Fokus an die erste verfügbare Filmkarte zurück. T: `home-integration.test.cjs`.
 
@@ -33,37 +34,38 @@ T: Download erscheint nur bei einer verfügbaren oder laufenden Aktualisierung. 
 
 ## Gemeinsame Suche unter Filme ab 0.1.50
 
-„Alle“ durchsucht Filmtitel und Schauspieler mit derselben Eingabe. Runter aus dem Suchfeld erreicht die erste Filmkarte oder bei fehlenden Filmtreffern eine Person. Runter von einer Filmkarte erreicht die horizontal nächste Person, Hoch von dort führt zu den Filmen oder zum Suchfeld. Rechts am letzten Personentreffer lädt die nächste Fünfergruppe, Links am ersten Treffer einer späteren Gruppe die vorherige. Links am absoluten Anfang führt zur Sidebar. OK öffnet die Personenseite. Zurück stellt Suchbegriff, Personengruppe und ausgewählte Karte wieder her. Die beiden Abfragen haben getrennte Fehleranzeigen, der Schauspielerabruf besitzt eine Wiederholaktion. Verspätete Antworten einer älteren Eingabe werden verworfen. T: discovery-integration.test.cjs.
+„Alle“ durchsucht Filmtitel und Schauspieler mit derselben Eingabe. Runter aus dem Suchfeld erreicht die erste Filmkarte oder bei fehlenden Filmtreffern eine Person. Runter von einer Filmkarte erreicht die horizontal nächste Person, Hoch von dort führt zu den Filmen oder zum Suchfeld. Rechts am letzten Personentreffer lädt die nächste Fünfergruppe, Links am ersten Treffer einer späteren Gruppe die vorherige. Links am absoluten Anfang führt zur Kopfleiste. OK öffnet die Personenseite. Zurück stellt Suchbegriff, Personengruppe und ausgewählte Karte wieder her. Die beiden Abfragen haben getrennte Fehleranzeigen, der Schauspielerabruf besitzt eine Wiederholaktion. Verspätete Antworten einer älteren Eingabe werden verworfen. T: discovery-integration.test.cjs.
 
 ## 2. Filme und Sammlungsinhalt
 
 ```mermaid
 flowchart TD
-  N[Sidebar] -->|rechts nach geladenen Daten| C[Filmkarte]
+  N[Kopfleiste] -->|runter| F[Suche oder Filter]
   C -->|links innerhalb der Fünfergruppe| L[Vorgängerkarte]
   C -->|links am ersten Film| N
   C -->|rechts am letzten Film mit weiteren Treffern| NEXT[Nächste Fünfergruppe, erster Film]
   C -->|unten mit weiteren Treffern| BELOW[Nächste Gruppe, gleiche Spalte soweit möglich]
   C -->|oben mit Vorgängern| ABOVE[Vorgängergruppe, gleiche Spalte]
   C -->|oben ohne Vorgänger| F[Kopfzeilenfilter]
-  F -->|rechts nach letztem Filter| P[Profil]
-  P -->|links| LAST[Letzter sichtbarer Filter]
+  F -->|oben| N
   F -->|unten| FIRST[Filmkarte oder sichtbare Wiederholaktion]
   C -->|OK| D[Filmdetail]
   D -->|Zurück| C
 ```
 
-B: Filter aus Profil per links erreichbar; Sammlungsinhalt + links vom ersten Film → Sidebar. T: horizontales Weiterblättern über mehrere Gruppen, links zur Sidebar, rechts zur gemerkten Karte und Rückkehr nach Detail.
+T: horizontales Weiterblättern über mehrere Gruppen und Rückkehr nach Detail. Links vom ersten Film erreicht den aktiven Menüpunkt. Runter kehrt zur zuvor fokussierten Karte zurück.
 
-Unter Filme führt rechts von der Sidebar zu „Suche“. Hoch von der ersten Filmreihe und runter von der Filterleiste wählen das Ziel mit der nächstliegenden horizontalen Mitte. Während des Ladens bleibt der Fokus beim gewählten Filter. Ein abgeschnittener Wert erscheint bei Fokus vollständig unter der Leiste. Scheitert das Laden der leeren Filmliste, führt runter von einem Filter zu „Erneut versuchen“. Nach erfolgreicher Wiederholung geht es zur ersten Filmkarte, sofern die Aktion noch fokussiert ist. Die Filmfilter bleiben beim Hauptseitenwechsel in derselben Sitzung erhalten. Zurück aus dem Suchfeld stellt auch die Filmgruppe und den Sucheinstieg wieder her. Das Reset-Symbol gibt den Fokus nach OK an „Status“ zurück. T: `ui.test.cjs`, `discovery-integration.test.cjs`.
+Unter Filme führt runter von der Kopfleiste zu „Suche“. Bei fehlgeschlagenem Laden führt runter direkt zu „Erneut versuchen“. Hoch von der ersten Filmreihe und runter von der Filterleiste wählen das Ziel mit der nächstliegenden horizontalen Mitte. Während des Ladens bleibt der Fokus beim gewählten Filter. Ein abgeschnittener Wert erscheint bei Fokus vollständig unter der Leiste. Scheitert das Laden der leeren Filmliste, führt runter von einem Filter zu „Erneut versuchen“. Während der Wiederholung bleibt der Fokus auf der Aktion „Lädt …“. Das Symbol dreht sich nur im vollen Bewegungsmodus. Bei einem erneuten Fehler zeigt die Aktion wieder „Erneut versuchen“. Nach erfolgreicher Wiederholung geht es zur ersten Filmkarte, sofern die Aktion noch fokussiert ist. Die Filmfilter bleiben beim Hauptseitenwechsel in derselben Sitzung erhalten. Zurück aus dem Suchfeld stellt auch die Filmgruppe und den Sucheinstieg wieder her. Das Reset-Symbol gibt den Fokus nach OK an „Status“ zurück. T: `ui.test.cjs`, `discovery-integration.test.cjs`.
 
 Status, Zeitraum und Sortierung öffnen eine vertikale Auswahl auf dem aktuellen Wert. Hoch und runter bewegen den Fokus. OK übernimmt sofort, Zurück schließt ohne Änderung. Beide Wege kehren zum jeweiligen Filter zurück.
 
 Die räumliche Navigation im Genreraster ist in Abschnitt 4 beschrieben.
 
-Q: Im Bereich Filme bringt Zurück von einer Filmkarte den Fokus zur Sidebar. Im Sammlungsinhalt führt Zurück dagegen zur Sammlungsliste und zur Ursprungskarte. Links am ersten Film bleibt der gemeinsame sichere Weg.
+Q: Im Bereich Filme bringt Zurück von einer Filmkarte den Fokus zur Kopfleiste. Im Sammlungsinhalt führt Zurück dagegen zur Sammlungsliste und zur Ursprungskarte. Links am ersten Film bleibt der gemeinsame sichere Weg. Die senkrechte Anzeige am Rand zeigt verfügbare Reihen, verbliebene Einträge und das Ende. Bei Fokus auf der letzten Karte einer vollen Reihe erscheint zusätzlich der Rechtspfeil für den Sprung zur nächsten Reihe. Start und Suche verwenden einen waagerechten Positionsmarker. Die Anzeigen selbst sind keine Fokusziele. Scheitert ein angeforderter Reihenwechsel, bleibt der Film fokussiert und dieselbe Richtung wiederholt die Anfrage.
 
-Q: Außerhalb von Filme kann rechts von der Sidebar auf Profil ausweichen, während die Karten noch laden. Für Filme ist die Verzögerung getestet.
+Q: In einer leeren Merkliste führt runter von der Kopfleiste direkt zu „Filme entdecken“. Verzögerte Antworten lassen den gewählten Menüpunkt oder Filter fokussiert.
+
+Gesehene Filme haben einen kleinen grünen Haken im Metadatenbereich unter dem Poster. Das Symbol hat keinen eigenen Fokuspunkt. Der Kartenname enthält den Status für assistive Bedienung.
 
 ## 3. Schauspielerfilter: zwei Reihen mit je drei Karten
 
@@ -137,9 +139,11 @@ flowchart TD
   PERSON -->|Zurück über actorOrigin| DETAIL[Ursprüngliches Filmdetail]
 ```
 
-B/T: Detail öffnet mit Abspielen. Unten führt zur ersten oder gemerkten Karte. Während eine sichtbare Besetzungsleiste noch leer ist, bleibt der Fokus bei unten auf der Detailaktion. OK öffnet die Personenseite. Zurück stellt die Person und ihre Fünfergruppe wieder her, auch aus dem vorgeschlagenen nächsten Sammlungsfilm. Wurde der Fokus während des Abrufs aktiv verschoben, bleibt er auf der aktuellen Aktion. Oben aus der Besetzung führt zur Hauptaktion. Oben von einer Filmaktion erreicht den runden Zurück-Pfeil oberhalb des Posters; runter vom Pfeil führt zur Hauptaktion. Links und rechts wechseln an der Gruppengrenze direkt zur benachbarten Person. An den absoluten Listenenden bleibt der Fokus stehen. Pfeile sind reine Hinweise. Die Restzahl steht kompakt unter dem rechten Pfeil und verschwindet mit ihm am Listenende. Porträts messen im Arbeitsstand nach 0.1.48 194 × 194 Pixel. Filmrollen stehen unter den Namen. Abgeschnittene Namen und Rollen werden im Fokus unter der Leiste ausgeschrieben. Die ausgeschriebene Zeile wird gegen den unteren Dialogrand geprüft. T: `integration.test.cjs`.
+B/T: Detail öffnet mit Abspielen. Unten führt zur ersten oder gemerkten Karte. Während eine sichtbare Besetzungsleiste noch leer ist, bleibt der Fokus bei unten auf der Detailaktion. OK öffnet die Personenseite. Zurück stellt die Person und ihre Fünfergruppe wieder her, auch aus dem vorgeschlagenen nächsten Sammlungsfilm. Wurde der Fokus während des Abrufs aktiv verschoben, bleibt er auf der aktuellen Aktion. Oben aus der Besetzung führt zur Hauptaktion. Oben von einer Filmaktion erreicht den runden Zurück-Pfeil oberhalb des Posters; runter vom Pfeil führt zur Hauptaktion. Links und rechts wechseln an der Gruppengrenze direkt zur benachbarten Person. An den absoluten Listenenden bleibt der Fokus stehen. Pfeile sind reine Hinweise. Der Positionsbalken und die Restzahl stehen im rechten Randbereich. Am Ende bleibt der Positionsbalken mit „Ende“ sichtbar. Porträts messen 224 × 211 Pixel. Filmrollen stehen unter den Namen. Abgeschnittene Namen und Rollen werden im Fokus oberhalb der Porträts ausgeschrieben. T: `integration.test.cjs`.
 
 Q: Detail + Zurück → Ursprungskarte. Lesedialog ist eigener Zustand; hoch/runter scrollt Text, Zurück schließt ihn. Auf der Personenseite richtet sich „Zurück“ nach dem Einstieg aus Film, Suche oder Start. Aus der Suche führt es zur ausgewählten Person und erhält den Suchbegriff. Vom Zurück-Button erreicht Runter die Biografie, falls sie gekürzt wurde, oder direkt die Filme. In der vollständigen Biografie scrollen Hoch und Runter. Zurück stellt den Fokus auf „Biografie lesen“ wieder her.
+
+Bei vorhandener Regie führt Hoch von den Filmaktionen zur ersten Regieperson. Links und rechts wechseln die Namen. Randpfeile zeigen verdeckte Einträge. Hoch von Regie erreicht den Zurück-Pfeil, runter führt zu „Abspielen“. Runter von den Filmaktionen erreicht die Besetzung. OK auf einem Regienamen öffnet dessen Regie-Filmografie. Zurück stellt den Regienamen wieder her, auch wenn die Person zugleich in der Besetzung steht. Die Vorschau überspringt die Regiezeile bei fehlenden Angaben.
 
 ## 7. Player und Anmeldung: gesonderte Prüfgrenze
 
@@ -147,7 +151,7 @@ Die folgenden Regeln wurden in dieser Runde nicht am echten Player oder an der T
 
 - Anmeldung: hoch/runter durch sichtbare Login-Elemente. Enter auf Benutzername → Passwort; Enter auf Passwort → Anmeldung; im Serverfeld → Server speichern. QR- und Passwortpfad müssen unabhängig verfügbar bleiben. Wiederherstellung einer gespeicherten Sitzung nicht durch einen falschen Ladezustand blockieren.
 - Player mit ausgeblendetem HUD: links/rechts zeigt Steuerung und springt unmittelbar ±10 Sekunden. Sichtbares HUD: links/rechts wechselt die Playeraktionen, OK aktiviert sie.
-- Pause + oben → Clip-Symbol rechts oben, wenn verfügbar. Links vom Clip-Symbol erreicht den Zurück-Pfeil links oben. Runter vom Zurück-Pfeil erreicht Play/Pause, runter vom Clip-Symbol die Zeitleiste. Rechts nach der letzten sichtbaren Playeraktion erreicht die Zeitleiste; links/rechts springt dort zehn Sekunden und OK pausiert. Runter von der Zeitleiste führt zur letzten sichtbaren Playeraktion. Ohne verfügbares Clip-Feature keine unsichtbaren Fokusziele.
+- Bei ausgeblendetem HUD zeigt Hoch die Steuerung mit Fokus auf Play/Pause. Das nächste Hoch führt zum Zurück-Pfeil links oben, auch wenn das Clip-Symbol sichtbar ist. Rechts vom Pfeil erreicht das Clip-Symbol, sofern verfügbar. Links vom Clip-Symbol führt zum Pfeil. Runter vom Pfeil erreicht Play/Pause, runter vom Clip-Symbol die Zeitleiste. Rechts nach der letzten sichtbaren Playeraktion erreicht die Zeitleiste. Kurzes Links oder Rechts springt zehn Sekunden. Halten erhöht die Schrittweite nach einer Sekunde auf 30 und nach zehn Sekunden auf 40 Sekunden. Loslassen setzt sie zurück. OK pausiert. Runter von der Zeitleiste führt zur letzten sichtbaren Playeraktion.
 - Native Spultasten starten beschleunigte Sprünge; OK oder Zurück beendet zuerst das Spulen. Reguläres Zurück beendet sonst den Player.
 - Clip-Zeitlinie: links/rechts verschiebt die Auswahl, wiederholte Eingaben vergrößern den Schritt. Hoch/runter wechselt Markieren/Speichern entsprechend Bereitschaft; Zurück verlässt zuerst die Clipauswahl.
 

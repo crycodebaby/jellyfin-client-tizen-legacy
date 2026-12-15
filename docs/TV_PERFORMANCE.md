@@ -1,0 +1,32 @@
+# TV-Performance und Datenfluss
+
+Dieser Leitfaden beschreibt den lokalen Tizen-2.4-Arbeitsstand. Für installierte Pakete gilt die [Gerätehistorie](TIZEN_BUILD.md). Die Hinweise zur Animation und zur lokalen Diagnose stehen in [Bewegung, Laden und Diagnose](MOTION.md).
+
+## Einstieg im Code
+
+| Aufgabe | Einstieg |
+| --- | --- |
+| Start, Filmreihen, Fokus | `loadHome`, `loadHomeRail`, `setPage`, `loadMovies` in [app.js](../app.js) |
+| Anfragen, Parsing, Modelle, Bilder | [jellyfin-http.js](../jellyfin-http.js) und [jellyfin-client.js](../jellyfin-client.js) |
+| Filmvorschau, Trailer, Besetzung | `openMovie`, `setDetailImages`, `cancelDetailRequests` in [app.js](../app.js) |
+| Wiedergabe und Rückmeldung | `reportPlayer`, `sendPlayerReports` in [app.js](../app.js), [playback.js](../playback.js) und [avplay-adapter.js](../avplay-adapter.js) |
+
+## Verhaltensregeln
+
+- **Start.** Die zuletzt geladene Reihe desselben Profils bleibt im Speicher und kann bis zu 30 Sekunden ohne erneute Anfrage verwendet werden. Bei einem erneuten Abruf bleiben vorhandene Karten sichtbar. Kalt startet „Weiterschauen“ zuerst. Anschließend folgen die Daten für „Bereits gesehen“. Die Poster dieser Reihe laden erst beim Aufklappen. „Zuletzt hinzugefügt“ lädt beim Öffnen der Kachel. Eine direkte Rückkehr aus einem Filmdetail und ein ausdrücklich erneut gewählter Start können aktualisieren.
+- **Filme.** Beim Verlassen bleiben Daten und ausgewählte Position der aktuellen Filmübersicht im Speicher. Der vorhandene Cache hält höchstens zwei Jellyfin-Seiten zu je 20 Filmen für 60 Sekunden. Die aktive Reihe zeigt bis zu fünf Karten. Beim Zurückkommen erscheint die vorhandene Reihe sofort. Ist ihre Seite abgelaufen, wird sie im Hintergrund neu abgefragt. Eine ausdrückliche Reihenbewegung hat Vorrang. Beim erneuten Betreten aus der Kopfleiste wird die gemerkte Karte angeboten, sofern sie noch existiert.
+- **Filmvorschau.** Titel und Poster erscheinen zuerst. Die Detailanfrage hat Vorrang. Nach ihrer Antwort werden zuerst Besetzung und Regie eingesetzt, dann das große Hintergrundbild und die Trailer-Abfrage gestartet. Für denselben zuletzt geöffneten Film werden erfolgreiche Detail- und Trailerantworten bis zu 30 Sekunden wiederverwendet. Fehlgeschlagene Anfragen werden erneut versucht, wenn die Vorschau wieder geöffnet wird. Der Wiedergabestart fragt die aktuelle Position und Quelle bei Jellyfin ab. Merken und Wiedergabeende verwerfen den Vorschaucache.
+- **Profil und Änderungen.** Die Zwischenspeicher liegen nur im Speicher der App. Abmelden, Profilwechsel und Serverwechsel müssen den Sitzungszustand zurücksetzen. Filterwechsel fragen die neue Filmliste ab. Ein bestätigtes Wiedergabeende löst eine Aktualisierung für Start aus und macht den gespeicherten Stand von Filme ungültig. Verspätete Antworten dürfen die Benutzerwahl und den Rückkehrfokus aus einem Dialog nicht überschreiben.
+- **Ausgehender Fortschritt.** Die App sendet je eine Meldung gleichzeitig. Aufeinanderfolgende, noch ungesendete Zwischenstände derselben Wiedergabesitzung und desselben Pausenzustands werden auf die neueste Position reduziert. Kurzzeitige Netzwerkfehler, Timeouts und HTTP 502–504 erlauben für Fortschritt und Stopp bis zu drei Wiederholungen mit 1, 3 und 7 Sekunden Abstand, sofern die Meldung noch aktuell ist. Nach 30 Sekunden beginnt für diese Position keine Wiederholung mehr. Neuere bereits wartende Berichte haben Vorrang. Abmelden und Profilwechsel brechen ausstehende Arbeit ab. Die Warteschlange liegt im Arbeitsspeicher. Ein dauerhafter Ausfall oder das Beenden der App kann die letzte Position weiterhin kosten.
+
+## So wird gemessen
+
+1. Kaltstart und warmen Rückweg getrennt prüfen. Auf derselben Sitzung Start → Filme → Start und denselben Film zweimal öffnen. Anfragen je Zweck sowie Zeit bis zur ersten bedienbaren Karte und Besetzung erfassen. Der [Starttest](../tests/home-integration.test.cjs) und der [Navigationstest](../tests/horizontal-navigation.test.cjs) zeigen die reproduzierbaren Testfälle.
+2. Auf dem TV Tastendruck bis zum sichtbaren Rahmen und ersten sichtbaren Poster messen. Für den Player Zeit bis zum ersten Bild, Spulen, Wiederaufnahme, Anzahl und Dauer der Pufferpausen erfassen. Direktwiedergabe und HLS für denselben Film und Startpunkt getrennt prüfen.
+3. Ausgehende Meldungen bei verzögerter Antwort prüfen. Der [Sitzungstest](../tests/report-session-race.test.cjs) hält eine Anfrage zurück und prüft die jüngste Fortschrittsmeldung vor dem Stopp. Bei einer Messung am echten Gerät JSON-Größe, Bildgröße, Antwortdauer und Retransmits getrennt erfassen. Bei Exporten nur Zeit, Größe, Phase und Status verwenden. Keine vollständigen URLs, Tokens oder Medientitel speichern.
+
+Ein Chromium-Durchlauf mit Testdaten und 160 ms künstlicher Verzögerung für Listen und Film-Details ergab beim warmen Rückweg vor der Änderung ca. 218–234 ms bis zur ersten bedienbaren Karte und danach 13–41 ms. Die angezeigten Reihen brauchten bei diesen warmen Rückwegen keine neue Listenanfrage. Die zweite Besetzungsanzeige desselben Films dauerte danach rund 33 ms, vorher 232 ms. Der Ablauf ist mit `npm run measure:navigation -- --flow` reproduzierbar. Das Skript meldet Anfragen pro Schritt und bricht ab, falls der warme Rückweg erneut Listen oder Details abruft. Die Stoppuhr endet beim sichtbaren Browser-Element. Sie enthält Browser- und Teststeuerungszeit.
+
+Der Nutzer hat auf Tizen 2.4 mit 0.1.67 den schnelleren Seitenwechsel sowie verständliche Fokus- und Scroll-Hinweise bestätigt. Die Besetzung lädt ihm zufolge noch spürbar länger. Die neue Priorisierung ist im Browser mit zurückgehaltener Detailantwort geprüft. TV-Zeiten, WLAN-Durchsatz, Videoverarbeitung und der Vergleich der Besetzung vor und nach der Änderung stehen aus.
+
+Die Schauspieler-Rangliste liest weiter alle Filmbesetzungen auf 100er-Seiten und zählt pro Film eindeutige Darsteller. In einer Desktop-Simulation mit 24 Darstellerdaten pro Film und 40 ms Verzögerung pro Anfrage ergaben 160 Filme zwei Anfragen und rund 0,66 MB Roh-JSON in etwa 100 ms. Für 6.000 Filme waren es 60 Anfragen, rund 24,8 MB und etwa 2,8 s. Eingetippte Schauspielernamen können währenddessen über Jellyfin gesucht werden. In einem Browserlauf erschien der erste Namenstreffer nach 317 ms, während die zweite Ranglistenseite künstlich blockiert blieb. Zuvor erschien unter derselben Bedingung innerhalb von vier Sekunden kein Treffer. Die laufende Rangliste ersetzt die Treffer und ihren Fokus beim Eintreffen nicht. Das Leeren der Suche öffnet wieder die Rangliste.

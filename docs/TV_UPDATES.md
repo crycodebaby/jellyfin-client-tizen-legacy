@@ -43,7 +43,7 @@ HTTP überträgt das gerätegebundene Token unverschlüsselt. Diese Einstellung 
 
 ## Lokaler Betriebsstand
 
-Am 22.11.2026 wurden der Autostart bei Windows-Anmeldung, zwei getrennte private Kopplungen und die auf diese TVs begrenzte Firewall-Freigabe eingerichtet. Der Dienst lauscht am konfigurierten LAN-Port. Die privaten Erstpakete 0.1.53 wurden auf beiden Tizen-2.4-Geräten installiert und gestartet. Auf dem ersten Gerät ist das echte Folgeupdate auf 0.1.54 bestätigt: Dienstauftrag done, Versionsmeldung der neu gestarteten App und Nutzerbestätigung der Rückkehr. Dieses Gerät wurde anschließend direkt auf 0.1.55 aktualisiert und hat diese Version gemeldet. Das zweite Gerät bleibt auf Nutzerwunsch bei 0.1.53. Die aktuelle Freigabe ist auf den ersten TV begrenzt. Ein Windows-Neustart und ein Start ohne Benutzeranmeldung sind nicht abgenommen.
+Am 22.11.2026 wurden der Autostart bei Windows-Anmeldung, zwei getrennte private Kopplungen und die auf diese TVs begrenzte Firewall-Freigabe eingerichtet. Der Dienst lauscht am konfigurierten LAN-Port. Die privaten Erstpakete 0.1.53 wurden auf beiden Tizen-2.4-Geräten installiert und gestartet. Auf dem ersten Gerät ist das echte Folgeupdate auf 0.1.54 bestätigt: Dienstauftrag done, Versionsmeldung der neu gestarteten App und Nutzerbestätigung der Rückkehr. Dieses Gerät wurde anschließend direkt auf 0.1.55 aktualisiert und hat diese Version gemeldet. Das zweite Gerät wurde am 23.11.2026 direkt auf 0.1.56 aktualisiert. Die Freigabe über den Update-Dienst bleibt auf den ersten TV begrenzt. Ein Windows-Neustart und ein Start ohne Benutzeranmeldung sind nicht abgenommen.
 
 ## Bedienung und Abnahme
 
