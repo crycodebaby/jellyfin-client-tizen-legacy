@@ -5,10 +5,10 @@ const { chromium } = require('playwright');
 const { createPreviewServer } = require('../scripts/preview.cjs');
 const { createRelay } = require('../companion/relay.cjs');
 
-test('TV-Profil und Handy tauschen Filme und einen Wiedergabewunsch aus', async (t) => {
- const preview=createPreviewServer(), relay=createRelay({host:'127.0.0.1',port:8787});
- try { await new Promise((resolve,reject)=>relay.once('error',reject).listen(8787,'127.0.0.1',resolve)); }
- catch(e) { if(e.code==='EADDRINUSE') return t.skip('Port 8787 ist belegt'); throw e; }
+test('TV-Profil und Handy tauschen Filme und einen Wiedergabewunsch aus', async () => {
+ const preview=createPreviewServer(), relay=createRelay({host:'127.0.0.1',port:0});
+ await new Promise((resolve,reject)=>relay.once('error',reject).listen(0,'127.0.0.1',resolve));
+ const relayUrl=`http://127.0.0.1:${relay.address().port}`;
  await new Promise(resolve=>preview.listen(0,'127.0.0.1',resolve));
  const tvUrl=`http://127.0.0.1:${preview.address().port}`;
  const browser=await chromium.launch({headless:true}); const tv=await browser.newPage({viewport:{width:1920,height:1080}}); const phone=await browser.newPage({viewport:{width:390,height:844}}); let pairToken='', pairCalls=0;
@@ -19,7 +19,7 @@ test('TV-Profil und Handy tauschen Filme und einen Wiedergabewunsch aus', async 
     if(url.endsWith('/api/pair') && ++pairCalls === 1) return route.abort('connectionrefused');
     if(url.endsWith('/api/tv/qr')) return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({svg:'<svg xmlns="http://www.w3.org/2000/svg"></svg>'}),headers:{'access-control-allow-origin':'*'}});
     const headers={...request.headers(),origin:'null'}; delete headers.host; delete headers['content-length'];
-    const response=await fetch(url,{method:request.method(),headers,body:request.postData() || undefined}); const body=await response.text();
+    const response=await fetch(url.replace('http://127.0.0.1:8787',relayUrl),{method:request.method(),headers,body:request.postData() || undefined}); const body=await response.text();
     if(url.endsWith('/api/pair')&&response.ok) pairToken=JSON.parse(body).pairToken;
     await route.fulfill({status:response.status,contentType:'application/json',body,headers:{'access-control-allow-origin':'*'}});
   });
@@ -38,7 +38,7 @@ test('TV-Profil und Handy tauschen Filme und einen Wiedergabewunsch aus', async 
   await tv.keyboard.press('Enter');
   await tv.getByText('QR-Code scannen.').waitFor(); assert.equal(pairToken.length,43);
   assert.equal(await retry.isVisible(),false);
-  await phone.goto('http://127.0.0.1:8787/#'+pairToken); await phone.locator('.device-options summary').click(); await phone.locator('#device-name').fill('Mein iPhone'); await phone.locator('#device-form button').click(); await phone.getByText('Name auf dem Fernseher aktualisiert.').waitFor(); await tv.getByText('Mein iPhone verbunden', {exact:true}).waitFor(); await phone.getByRole('button',{name:'FILM Ein Film Auf Fernseher abspielen'}).waitFor(); await phone.getByRole('button',{name:'FILM Ein Film Auf Fernseher abspielen'}).click();
+  await phone.goto(relayUrl+'/#'+pairToken); await phone.locator('.device-options summary').click(); await phone.locator('#device-name').fill('Mein iPhone'); await phone.locator('#device-form button').click(); await phone.getByText('Name auf dem Fernseher aktualisiert.').waitFor(); await tv.getByText('Mein iPhone verbunden', {exact:true}).waitFor(); await phone.getByRole('button',{name:'FILM Ein Film Auf Fernseher abspielen'}).waitFor(); await phone.getByRole('button',{name:'FILM Ein Film Auf Fernseher abspielen'}).click();
   await tv.locator('#player-view').waitFor({state:'visible'}); await tv.waitForFunction(() => document.getElementById('player-status').textContent === 'Wiedergabe'); await phone.getByText('An den Fernseher gesendet.').waitFor();
  } finally { await browser.close(); await new Promise(resolve=>preview.close(resolve)); await new Promise(resolve=>relay.close(resolve)); }
 });

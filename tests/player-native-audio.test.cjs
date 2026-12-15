@@ -68,7 +68,7 @@ test('DirectPlay ordnet Jellyfin- und AVPlay-Spuren sicher zu', async () => {
     assert.match(calls[0].auth, /^MediaBrowser /);
     assert.match(calls[1].auth, /Token="mock-token"/);
     assert.equal(await page.locator('#auth-password').inputValue(), '');
-    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
