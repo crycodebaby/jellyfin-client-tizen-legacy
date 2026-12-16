@@ -1,6 +1,6 @@
 # Player-Profil für Tizen 9
 
-Ab dem gemeinsamen Quellstand 0.1.73 erzeugt `scripts/build-web.ps1 -Target tizen9` den Neo-Build. Das Profil aktiviert die Neo-Eigenschaften in derselben ES5-Laufzeit. `tizen-9` dokumentiert den früheren separat installierten Quellstand 0.1.72. Der neue Build braucht eine Abnahme auf Hardware.
+Aus dem gemeinsamen Quellbaum erzeugt `scripts/build-web.ps1 -Target tizen9` den Neo-Build. Das Profil aktiviert die Neo-Eigenschaften in derselben ES5-Laufzeit wie beim Legacy-Build. Der frühere separate Pilot endete bei 0.1.72. Installierte Versionen und noch offene Bedienprüfungen stehen im [Build-Leitfaden](TIZEN_BUILD.md).
 
 - AVPlay erhält nach dem Öffnen der Quelle nach Möglichkeit ein Nachpufferziel von 12 Sekunden. Das Startpufferziel bleibt auf dem Standard des Geräts. Die Auswirkung auf Videostart, Nachladen und Spulzeit muss auf Hardware gemessen werden.
 - Ab 0.1.59 wiederholt Smairys die Quellenabfrage einmal nach einem vorübergehenden Netz- oder Serverfehler. Fehlerhinweise unterscheiden die Antworten vor dem AVPlay-Start. Wird die Abfrage abgebrochen oder die Sitzung gewechselt, entfällt die Wiederholung.

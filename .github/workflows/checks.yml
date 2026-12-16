@@ -37,6 +37,10 @@ jobs:
         run: npm run test:web
       - name: Filmvorschläge prüfen
         run: npm run test:recommendations
+      - name: Beide Tizen-Laufzeitprofile vorbereiten
+        run: |
+          SMAIRYS_TV_TARGET=legacy npm run prepare:tizen
+          SMAIRYS_TV_TARGET=tizen9 npm run prepare:tizen
       - name: Filmvorschläge mit dem Tizen-9-Profil prüfen
         env:
           SMAIRYS_TV_TARGET: tizen9
