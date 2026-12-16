@@ -35,6 +35,11 @@ test('Seriensuche öffnet Staffeln und Episoden und kehrt sicher zurück', async
     await page.locator('[data-season-id="season1"]').click(); await page.locator('[data-movie-id="episode1"]').waitFor();
     assert.equal(await page.locator('#actor-back').getAttribute('aria-label'), 'Zurück zu Staffeln');
     assert.ok(requests.some(r => r.type === 'Episode' && r.parent === 'season1' && r.sort === 'IndexNumber,SortName'));
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('ArrowDown');
+    await page.locator('[data-movie-id="episode1"]:focus').waitFor();
     await page.keyboard.press('Enter'); await page.locator('#detail-modal').waitFor({ state: 'visible' });
     assert.equal(await page.locator('#detail-title').textContent(), 'Episode 1');
     await page.locator('#play-button').click();

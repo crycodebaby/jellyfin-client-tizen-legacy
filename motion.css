@@ -11,6 +11,10 @@
 .motion-full .modal-panel.is-opening { -webkit-animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; animation: smairys-modal 200ms cubic-bezier(.2,.7,.2,1) both; }
 .motion-full .movie-retry[aria-busy="true"] .action-symbol { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-full .orbit.is-visible { -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
+/* The playhead follows progress immediately. Only its emphasis eases. */
+.motion-full .timeline-thumb { -webkit-transition: -webkit-transform 110ms ease-out, background-color 110ms ease-out; transition: transform 110ms ease-out, background-color 110ms ease-out; }
+.motion-full .player-timeline, .motion-full .clip-entry { -webkit-transition: background-color 110ms ease-out; transition: background-color 110ms ease-out; }
+.motion-full .player-timeline.is-seek-pending .timeline-thumb:after { content: ""; position: absolute; top: -3px; left: -3px; width: 16px; height: 16px; border: 3px solid transparent; border-top-color: #fff; border-radius: 50%; -webkit-animation: smairys-orbit 900ms linear infinite; animation: smairys-orbit 900ms linear infinite; }
 .motion-full .player-loading span { -webkit-animation: smairys-player-loading 1450ms ease-in-out infinite; animation: smairys-player-loading 1450ms ease-in-out infinite; }
 .motion-full .player-loading span:nth-child(2) { -webkit-animation-delay: 150ms; animation-delay: 150ms; }
 .motion-full .player-loading span:nth-child(3) { -webkit-animation-delay: 300ms; animation-delay: 300ms; }

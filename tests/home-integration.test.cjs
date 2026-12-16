@@ -87,7 +87,10 @@ test('Startseite lädt Filmverlauf seitenweise und erhält den Fokus bei Rückke
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'classic');
     assert.equal(await page.locator('#section-cards [data-movie-id="modern"]').count(), 0);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'classics-back');
+    await page.keyboard.press('Enter');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'home-shortcut-classics');
     assert.equal(await page.locator('#home-greeting').textContent(), greeting);
     await page.locator('#home-resume [data-movie-id="m0"]').waitFor();

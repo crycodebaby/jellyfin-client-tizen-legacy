@@ -146,6 +146,8 @@
   var playerTrackChoices = [];
   var seekDirection = 1, seekRate = 0, seekRunTimer = null, seekWaitingSince = 0;
   var timelineSeekHold = null;
+  var timelineScrubTarget = null, timelineScrubTimer = null;
+  var timelineSeekPending = false, timelineSeekDuration = 0;
   var clipSelection = null, clipOriginalPosition = 0, clipRestorePending = false, clipSeekTimer = null, clipSeekPending = false, clipSeekDirty = false, clipRequest = null, clipListRevision = 0, playerIsClip = false;
   var clipJobTimer = null, clipJobRequest = null, clipJobItem = '', clipJobId = '', clipJobCount = 0, clipJobErrors = 0;
   var clipCreateRequest = null;
@@ -377,7 +379,7 @@
     var now = new Date().getTime();
     if (recommendations) { recommendations.visibility(); }
     if (document.hidden || document.webkitHidden) {
-      timelineSeekHold = null;
+      clearTimelineScrub();
       if (recommendationQueue) { recommendationQueue.reset(); }
       if (recommendationView) {
         closeRecommendationView(true);
@@ -3758,14 +3760,28 @@
     }
   }
 
-  function updatePlayerTimeline() {
+  function playerTimelinePosition() {
     var pending = playerNextSeek !== null ? playerNextSeek : playerSeekTarget;
-    var position = pending !== null ? pending : (playerAdapter ? playerAdapter.getPosition() : NaN);
-    var duration = playerAdapter ? playerAdapter.getDuration() : NaN;
+    return pending !== null ? pending : (playerAdapter ? playerAdapter.getPosition() : NaN);
+  }
+
+  function canScrubTimeline() {
+    if (modal !== 'player' || !playerController || !playerAdapter || playerRetry ||
+        playerResumePending || playerAwaitingClock || clipSelection || clipRestorePending) { return false; }
+    var state = playerController.getState();
+    return state === 'playing' || state === 'paused' || state === 'seeking' || state === 'buffering';
+  }
+
+  function updatePlayerTimeline() {
+    var position = timelineScrubTarget !== null ? timelineScrubTarget : playerTimelinePosition();
+    var duration = timelineSeekDuration || (playerAdapter ? playerAdapter.getDuration() : NaN);
     var valid = isFinite(position) && position >= 0 && isFinite(duration) && duration > 0;
     var timeline = document.getElementById('player-timeline');
-    var seeking = playerResumePending || (playerController && playerController.getState() === 'seeking');
-    timeline.setAttribute('aria-disabled', valid && !seeking ? 'false' : 'true');
+    timeline.setAttribute('aria-disabled', valid && duration > 1 && canScrubTimeline() ? 'false' : 'true');
+    if (valid && (timelineScrubTarget !== null || timelineSeekPending)) { addClass(timeline, 'is-scrubbing'); }
+    else { removeClass(timeline, 'is-scrubbing'); }
+    if (valid && timelineSeekPending && timelineScrubTarget === null) { addClass(timeline, 'is-seek-pending'); }
+    else { removeClass(timeline, 'is-seek-pending'); }
     document.getElementById('player-elapsed').textContent = valid ? clipTime(Math.min(position, duration)) : '—';
     document.getElementById('player-duration').textContent = valid ? clipTime(duration) : '—';
     document.getElementById('player-progress').style.width = valid ? Math.max(0, Math.min(100, 100 * position / duration)) + '%' : '0%';
@@ -3786,7 +3802,8 @@
     document.getElementById('clip-entry').style.display = playerController && playerController.getState()==='paused' && playerInfo && !playerIsTrailer && !playerIsClip ? 'block' : 'none';
     if (playerHideTimer !== null) { window.clearTimeout(playerHideTimer); }
     playerHideTimer = window.setTimeout(function () {
-      if (modal === 'player' && !playerRetry && !playerAwaitingClock && playerController && playerController.getState() === 'playing' && !seekRate) {
+      if (modal === 'player' && !playerRetry && !playerAwaitingClock && playerController &&
+          playerController.getState() === 'playing' && !seekRate && timelineScrubTarget === null && !timelineSeekPending) {
         focusElement(document.getElementById('player-toggle'));
         controls.style.display = 'none';
         removeClass(document.getElementById('player-view'), 'has-hud');
@@ -3811,11 +3828,16 @@
     state = playerController.getState();
     if (state !== 'playing' && state !== 'paused' && !(queueEnabled && (state === 'seeking' || state === 'buffering'))) { return false; }
     duration = playerAdapter.getDuration();
-    position = playerNextSeek !== null ? playerNextSeek : (playerSeekTarget !== null ? playerSeekTarget : playerAdapter.getPosition());
+    position = playerTimelinePosition();
     if (!isFinite(duration) || duration <= 1 || !isFinite(position)) { return false; }
     target = Math.max(0.05, Math.min(duration - 0.05, position + seconds));
     if (Math.abs(target - position) < 0.05) { return queueEnabled; }
     if (!queueEnabled) { return playerController.seek(target); }
+    return seekToPlayerTarget(target);
+  }
+
+  function seekToPlayerTarget(target) {
+    var state = playerController.getState();
     if (state === 'seeking' || state === 'buffering') {
       playerNextSeek = target;
       playerControls();
@@ -3833,24 +3855,68 @@
     playerSeekTarget = target;
     if (target !== null && playerController.seek(target)) { return true; }
     playerSeekTarget = null;
+    timelineSeekPending = false;
+    if (timelineScrubTarget === null) { timelineSeekDuration = 0; }
     return false;
   }
 
+  function clearTimelineScrub(keepHold) {
+    if (timelineScrubTimer !== null) { window.clearTimeout(timelineScrubTimer); timelineScrubTimer = null; }
+    if (!keepHold) { timelineSeekHold = null; }
+    timelineScrubTarget = null;
+    if (!timelineSeekPending) { timelineSeekDuration = 0; }
+  }
+
+  function resetPlayerSeek() {
+    timelineSeekPending = false;
+    playerNextSeek = null;
+    playerSeekTarget = null;
+    clearTimelineScrub();
+  }
+
+  function applyTimelineScrub() {
+    var target = timelineScrubTarget;
+    if (target === null) { return; }
+    if (canScrubTimeline() && Math.abs(target - playerTimelinePosition()) >= 0.05) {
+      timelineSeekPending = true;
+      clearTimelineScrub(true);
+      if (!seekToPlayerTarget(target)) {
+        timelineSeekPending = false;
+        timelineSeekDuration = 0;
+        if (!playerRetry) { document.getElementById('player-status').textContent = 'Springen nicht verfügbar.'; }
+      }
+    } else { clearTimelineScrub(true); }
+    updatePlayerTimeline();
+  }
+
   function seekTimeline(key) {
+    if (!canScrubTimeline()) { return; }
     var now = Date.now();
     var hold = timelineSeekHold;
-    var step = 10;
-    if (!hold || hold.key !== key || now - hold.lastKey > 1500) {
-      hold = timelineSeekHold = { key: key, since: now, lastKey: now, lastStep: now };
-    } else {
-      // Older remotes can repeat without setting KeyboardEvent.repeat.
-      hold.lastKey = now;
-      if (now - hold.lastStep < 300) { return; }
-      hold.lastStep = now;
-      if (now - hold.since >= 10000) { step = 40; }
-      else if (now - hold.since >= 1000) { step = 30; }
+    var duration = timelineSeekDuration || playerAdapter.getDuration();
+    var position = timelineScrubTarget !== null ? timelineScrubTarget : playerTimelinePosition();
+    var step, target, elapsed;
+    if (!isFinite(duration) || duration <= 1 || !isFinite(position)) { return; }
+    if (seekRate) { stopFastSeek(); }
+    if (!hold || hold.key !== key || now < hold.lastKey || now - hold.lastKey > 900) {
+      hold = timelineSeekHold = { key: key, since: now, lastKey: now, lastStep: now - 85 };
     }
-    seekBy(key === 39 ? step : -step);
+    hold.lastKey = now;
+    // Older remotes can repeat without setting KeyboardEvent.repeat.
+    if (now - hold.lastStep >= 85) {
+      hold.lastStep = now;
+      elapsed = now - hold.since;
+      step = Math.max(1, Math.min(75, Math.max(Math.min(30, duration * 0.045), duration * 0.012)));
+      step = Math.min(300, duration * 0.18, step * (elapsed >= 1600 ? 5 : (elapsed >= 600 ? 2.5 : 1)));
+      target = Math.max(0.05, Math.min(duration - 0.05, position + (key === 39 ? step : -step)));
+      if (Math.abs(target - position) >= 0.05) {
+        timelineSeekDuration = duration;
+        timelineScrubTarget = target;
+      }
+    }
+    if (timelineScrubTarget === null) { return; }
+    if (timelineScrubTimer !== null) { window.clearTimeout(timelineScrubTimer); }
+    timelineScrubTimer = window.setTimeout(applyTimelineScrub, 200);
     updatePlayerTimeline();
   }
   function fastSeekTick() {
@@ -3871,6 +3937,7 @@
   }
   function remoteFastSeek(direction) {
     if (!playerController || !playerAdapter || playerResumePending || clipSelection || clipRestorePending || playerTrackMenu) { return; }
+    clearTimelineScrub();
     if (seekRate) {
       if (direction === seekDirection) { seekRate = seekRate === 60 ? 300 : 60; }
       else { seekDirection = direction; seekRate = 60; }
@@ -4028,7 +4095,24 @@
       document.getElementById('clip-list-view').style.display='none'; modal='player';playerIsClip=true;playerIsTrailer=false;playerReportsSuppressed=true;
       document.getElementById('player-audio').style.display='none';document.getElementById('player-text').style.display='none';
       document.getElementById('player-title').textContent='Clip · '+document.getElementById('detail-title').textContent;document.getElementById('player-status').textContent='Wird geladen …';document.getElementById('player-view').style.display='block';playerControls();focusElement(document.getElementById('player-toggle'));version=++playerRevision;
-      try { playerAdapter=window.SMAIRYS_AVPLAY.create(api,tizen9Player?{guardSeekTime:true}:null);playerController=window.SMAIRYS_PLAYBACK.createController(playerAdapter);playerController.subscribe(function(event){if(version!==playerRevision || modal!=='player')return;if(event.state==='playing'){document.getElementById('player-status').textContent='Wiedergabe';document.getElementById('player-toggle').textContent='Pause';playerControls();}else if(event.state==='paused'){document.getElementById('player-status').textContent='Pausiert';document.getElementById('player-toggle').textContent='Fortsetzen';playerControls();}else if(event.state==='error'){document.getElementById('player-status').textContent='Wiedergabe fehlgeschlagen.';}else if(event.state==='stopped'){stopPlayer();}});playerController.load(base+'/api/tv/clips/content/'+data.ticket); } catch(ignore) { document.getElementById('player-status').textContent='Wiedergabe nicht verfügbar.'; }
+      try {
+        playerAdapter = window.SMAIRYS_AVPLAY.create(api, tizen9Player ? { guardSeekTime: true } : null);
+        playerController = window.SMAIRYS_PLAYBACK.createController(playerAdapter);
+        playerController.subscribe(function (event) {
+          if (version !== playerRevision || modal !== 'player') { return; }
+          if (event.state === 'playing' || event.state === 'paused') {
+            if (timelineSeekPending && startQueuedPlayerSeek()) { return; }
+            document.getElementById('player-status').textContent = event.state === 'playing' ? 'Wiedergabe' : 'Pausiert';
+            document.getElementById('player-toggle').textContent = event.state === 'playing' ? 'Pause' : 'Fortsetzen';
+            playerControls();
+          } else if (event.state === 'error') {
+            resetPlayerSeek();
+            document.getElementById('player-status').textContent = 'Wiedergabe fehlgeschlagen.';
+            playerControls();
+          } else if (event.state === 'stopped') { stopPlayer(); }
+        });
+        playerController.load(base + '/api/tv/clips/content/' + data.ticket);
+      } catch (ignore) { document.getElementById('player-status').textContent = 'Wiedergabe nicht verfügbar.'; }
     });
   }
 
@@ -4311,7 +4395,7 @@
     finishPlayerMeasurement('unavailable');
     clearPlayerLoadDeadline();
     clearPlayerClockDeadline(); playerAwaitingClock = false; showPlayerLoading(false);
-    playerNextSeek = null; playerSeekTarget = null;
+    resetPlayerSeek();
     playerRetry = { trailer: playerIsTrailer, position: resume, forceHls: playerForceHls || switchToHls, details: playerDetails };
     document.getElementById('player-status').textContent = text;
     document.getElementById('player-toggle').textContent = switchToHls ? 'Alternativ starten' : 'Erneut versuchen';
@@ -4361,7 +4445,6 @@
   }
 
   function stopPlayer() {
-    timelineSeekHold = null;
     recommendationOnPlayback = null;
     var returnToTrailer = playerIsTrailer;
     var returnToClips = playerIsClip;
@@ -4371,8 +4454,7 @@
     clearPlayerClockDeadline();
     playerRetry = null;
     playerAwaitingClock = false;
-    playerSeekTarget = null;
-    playerNextSeek = null;
+    resetPlayerSeek();
     showPlayerLoading(false);
     if (playerTimelineTimer !== null) { window.clearInterval(playerTimelineTimer); playerTimelineTimer = null; }
     document.getElementById('player-exit').style.display = 'none';
@@ -4555,7 +4637,7 @@
               }
               playerResumePending = false;
             }
-            if (tizen9Player && !clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
+            if ((tizen9Player || timelineSeekPending) && !clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
             showPlayerLoading(playerAwaitingClock);
             if (playerAwaitingClock && playerClockDeadline === null) {
               playerClockDeadline = window.setTimeout(function () {
@@ -4580,7 +4662,7 @@
             clearPlayerClockDeadline();
             lastConfirmedPosition = null;
             showPlayerLoading(false);
-            if (tizen9Player && !clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
+            if ((tizen9Player || timelineSeekPending) && !clipSelection && !clipRestorePending && startQueuedPlayerSeek()) { return; }
             if (clipSeekPending) {
               clipSeekPending=false;
               if (clipSelection && !clipSeekDirty) { var actual=playerAdapter.getPosition(), desired=clipSelection.snapshot().position; clipSelection.move(actual-desired); renderClipSelection(); document.getElementById('clip-status').textContent=''; }
@@ -4603,7 +4685,7 @@
           } else if (event.state === 'error') {
             stopFastSeek();
             if (tizen9Player) { offerPlayerRetry('Wiedergabe fehlgeschlagen.', true); }
-            else { document.getElementById('player-status').textContent = 'Wiedergabe fehlgeschlagen.'; playerControls(); }
+            else { resetPlayerSeek(); document.getElementById('player-status').textContent = 'Wiedergabe fehlgeschlagen.'; playerControls(); }
           } else if (event.state === 'stopped') { stopPlayer(); }
         });
         playerController.load(info.url);
@@ -4662,7 +4744,10 @@
     if (modal === 'recommendation') { recommendationAction(action, element); return; }
     if (action === 'recommendation-inbox' && recommendations && recommendations.enabled()) { openRecommendationInbox(); return; }
     if (action === 'recommendation-suggest' && recommendations && recommendations.enabled() && activeMovieId) { openRecommendationSender(); return; }
-    if (element && element.id === 'player-timeline' && element.getAttribute('aria-disabled') === 'true') { return; }
+    if (element && element.id === 'player-timeline') {
+      if (element.getAttribute('aria-disabled') === 'true') { return; }
+      if (timelineScrubTarget !== null) { applyTimelineScrub(); return; }
+    }
     if (modal === 'player' && seekRate) { stopFastSeek('Spulen beendet.'); return; }
     if (action === 'login-submit') { submitLogin(); }
     else if (action === 'login-server') { if (loginBusy) { return; } document.getElementById('login-server-input').value = serverInput.value; document.getElementById('login-server-box').style.display = 'block'; focusElement(document.getElementById('login-server-input')); }
@@ -4918,9 +5003,16 @@
     }
   }
 
+  function sectionBackButton() {
+    var back = document.getElementById(page === 'klassiker' ? 'classics-back' : 'actor-back');
+    return back && isDisplayed(back) ? back : null;
+  }
+
   function headerContentTarget(skip) {
+    var back = sectionBackButton();
     var retry = nodesForZone('movie-retry')[0];
     var browse = nodesForZone('watchlist-browse')[0];
+    if (back && back !== skip) { return back; }
     if (retry && retry !== skip) { return retry; }
     if (browse) { return browse; }
     if (headerReturnFocus && headerReturnFocus !== skip && document.getElementById('main-content').contains(headerReturnFocus) && isDisplayed(headerReturnFocus)) {
@@ -4928,9 +5020,8 @@
     }
     if (page === 'start') { return isConnected() ? firstHomeCard() : nodesForZone('hero')[0]; }
     if (page === 'suche' && !searchActorId && !seriesContext) { return searchInput; }
-    if (searchActorId || seriesContext) { return document.getElementById('actor-back'); }
     return nodesForZone('favorites-filter')[0] ||
-      visibleCollectionNext() || activeCards()[0] || nodesForZone('classics-back')[0] || currentNav();
+      visibleCollectionNext() || activeCards()[0] || currentNav();
   }
 
   function move(key) {
@@ -5142,12 +5233,15 @@
       if (key === 37) { var headerTabs = nodesForZone('nav'); focusElement(focused.id === 'profile-button' ? headerTabs[headerTabs.length - 1] : currentNav()); }
       else if (key === 38 && focused.id === 'actor-back') { focusElement(currentNav()); }
       else if (key === 39 && focused.id === 'actor-back') { focusElement(document.getElementById('profile-button')); }
-      else if (key === 40 && (searchActorId || seriesContext)) { focusElement(nodesForZone('person')[0] || activeCards()[0] || nodesForZone('movie-retry')[0] || document.getElementById('actor-back')); }
+      else if (key === 40 && focused.id === 'actor-back') {
+        var biography = document.getElementById('person-read');
+        focusElement(searchActorId && !biography.hidden && isDisplayed(biography) ? biography : (activeCards()[0] || nodesForZone('movie-retry')[0]));
+      }
       else if (key === 40) { focusElement(headerContentTarget()); }
     } else if (zone === 'person') {
       if (key === 38) { focusElement(document.getElementById('actor-back')); }
       else if (key === 40) { focusElement(nearestHorizontal(focused, activeCards()) || nodesForZone('movie-retry')[0]); }
-      else if (key === 37) { focusElement(currentNav()); }
+      else if (key === 37) { focusElement(sectionBackButton()); }
     } else if (zone === 'home-collection') {
       if (key === 37 && focused.id === 'home-collection-dismiss') { focusElement(document.getElementById('home-collection')); }
       else if (key === 37) { focusElement(currentNav()); }
@@ -5206,9 +5300,9 @@
       }
       else if (key === 38 && isConnected() && isMoviePage() && movieStart > 0 && !movieNeedsRefresh) { loadMovies(Math.max(0, movieStart - 5), index); }
       else if (key === 38 && page === 'filme') { focusElement(nearestHorizontal(focused, nodesForZone('favorites-filter'))); }
-      else if (key === 38 && page === 'klassiker') { focusElement(document.getElementById('classics-back')); }
+      else if (key === 38 && sectionBackButton()) { focusElement(sectionBackButton()); }
       else if (key === 38 && (page === 'sammlungen' || page === 'merkliste') && !collectionId && !nodesForZone('favorites-filter').length) { focusElement(currentNav()); }
-      else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (seriesContext ? document.getElementById('actor-back') : (page === 'suche' && !searchActorId ? searchInput : (searchActorId ? (nodesForZone('person')[0] || document.getElementById('actor-back')) : (cardFilters.length ? cardFilters[0] : document.getElementById('profile-button'))))))); }
+      else if (key === 38) { var cardFilters = nodesForZone('favorites-filter'); focusElement(visibleCollectionNext() || (page === 'start' ? nodesForZone('hero')[0] : (page === 'suche' ? searchInput : (cardFilters[0] || document.getElementById('profile-button'))))); }
       else if (key === 40 && isConnected() && isMoviePage() && movieStart + movieItems.length < movieTotal && !movieNeedsRefresh) { loadMovies(movieStart + 5, index); }
       else if (key === 40 && page === 'suche' && !searchActorId && searchMode === 'movies') { focusElement(nearestHorizontal(focused, nodesForZone('search-actors')) || nodesForZone('search-actors-retry')[0]); }
       else if (key === 40 && page === 'filme') { focusElement(nodesForZone('people')[0]); }
@@ -5247,7 +5341,7 @@
       if (key === 38) { focusElement(document.getElementById('favorites-filter')); }
       else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'movie-retry') {
-      if (key === 38) { focusElement(page === 'klassiker' ? document.getElementById('classics-back') : (nearestHorizontal(focused, nodesForZone('favorites-filter')) || currentNav())); }
+      if (key === 38) { focusElement(sectionBackButton() || nearestHorizontal(focused, nodesForZone('favorites-filter')) || currentNav()); }
       else if (key === 37) { focusElement(currentNav()); }
     } else if (zone === 'favorites-filter') {
       if (key === 37 && indexOfNode(nodesForZone('favorites-filter'), focused) === 0) { focusElement(currentNav()); }
@@ -5340,6 +5434,12 @@
         }
       }
       var playerControlsHidden = document.querySelector('.player-controls').style.display === 'none';
+      var timeline = document.getElementById('player-timeline');
+      if (!playerControlsHidden && focused === timeline && (key === 37 || key === 39)) {
+        event.preventDefault();
+        seekTimeline(key);
+        return;
+      }
       playerControls();
       if (playerControlsHidden && (key === 37 || key === 39)) { event.preventDefault(); if (!seekBy(key === 39 ? 10 : -10)) { document.getElementById('player-status').textContent = 'Springen nicht verfügbar.'; } return; }
       if (playerControlsHidden && key >= 37 && key <= 40) {
@@ -5347,7 +5447,12 @@
         event.preventDefault();
         return;
       }
-      if (key === 10009 || key === 27 || key === 8 || key === 413) { event.preventDefault(); returnFromPlayer(); return; }
+      if (key === 10009 || key === 27 || key === 8 || key === 413) {
+        event.preventDefault();
+        if (key !== 413 && timelineScrubTarget !== null) { clearTimelineScrub(); updatePlayerTimeline(); }
+        else { returnFromPlayer(); }
+        return;
+      }
       if (key === 415 || key === 19 || key === 10252) {
         event.preventDefault();
         if (playerController && ((key === 415 && playerController.getState() === 'paused') || (key === 19 && playerController.getState() === 'playing') || key === 10252)) { activate(document.getElementById('player-toggle')); }
@@ -5356,11 +5461,9 @@
       if (key >= 37 && key <= 40) {
         var clipEntry = document.getElementById('clip-entry');
         var playerExit = document.getElementById('player-exit');
-        var timeline = document.getElementById('player-timeline');
         var bottomControls = nodesForZone('player');
         if (focused === timeline) {
-          if (key === 37 || key === 39) { seekTimeline(key); }
-          else if (key === 38) { focusElement(playerExit); }
+          if (key === 38) { focusElement(playerExit); }
           else if (key === 40) { focusElement(bottomControls[bottomControls.length - 1]); }
         } else if (focused === playerExit || focused === clipEntry) {
           if (key === 37 && focused === clipEntry) { focusElement(playerExit); }

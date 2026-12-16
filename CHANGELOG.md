@@ -2,6 +2,15 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.75 · Zurückpfeil und gemeinsamer Player
+
+- Auf Regie- und Schauspielerseiten, in der Serienansicht und bei „Old but Gold“ erreicht das Steuerkreuz den sichtbaren Zurückpfeil direkt aus der Kopfleiste oder der ersten Kartenreihe.
+- Beide TV-Profile verwenden das überarbeitete HUD und die Zeitleiste mit beschleunigtem Spulen.
+
+## 0.1.74 · Player-HUD und Zeitleiste
+
+- Runde Outline-Tasten und eine Zeitleiste mit sichtbarem Zielzeiger. Links und rechts wählen die Position, Halten beschleunigt. Der Player übernimmt das Ziel nach einer kurzen Eingabepause oder mit OK.
+
 ## 0.1.73 · Gemeinsame Tizen-Laufzeit
 
 - Tizen 2.4 und Tizen 9 werden aus demselben Quellbaum gebaut. Das Neo-Profil behält Nachpufferziel, Startüberwachung, zusammengefasste Sprünge und den alternativen HLS-Start.

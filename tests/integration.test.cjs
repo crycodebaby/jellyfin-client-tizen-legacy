@@ -23,14 +23,16 @@ test('Regie-Credits öffnen die richtige Filmografie und stellen den Credit-Foku
     await page.route('**/Items?*', route => {
       const query = new URL(route.request().url()).searchParams;
       if (query.has('personIds')) { filmographies.push([query.get('personIds'), query.get('personTypes')]); }
+      if (query.get('personIds') === 'a') { return route.fulfill({ status: 500, body: '' }); }
       const items = query.get('personIds') === 'b' ? [] : [movie];
       return route.fulfill({ json: { Items: items, StartIndex: 0, TotalRecordCount: items.length } });
     });
     await page.route('**/Users/user/Items/film', route => route.fulfill({ json: {
       ...movie, People: [...credits, credits[2], { ...credits[2], Type: 'Actor', Role: 'Gast' }]
     } }));
-    await page.route('**/Users/user/Items/c', route => route.fulfill({ json: { Id: 'c', Name: credits[2].Name } }));
+    await page.route('**/Users/user/Items/c', route => route.fulfill({ json: { Id: 'c', Name: credits[2].Name, Overview: 'Ein langer Lebenslauf. '.repeat(60) } }));
     await page.route('**/Users/user/Items/b', route => route.fulfill({ json: { Id: 'b', Name: credits[1].Name } }));
+    await page.route('**/Users/user/Items/a', route => route.fulfill({ json: { Id: 'a', Name: credits[0].Name } }));
     await page.goto(base + '/?preview=1');
     await page.locator('#profile-button').click(); await page.locator('#settings-open').click();
     await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
@@ -64,6 +66,24 @@ test('Regie-Credits öffnen die richtige Filmografie und stellen den Credit-Foku
     await page.getByRole('heading', { name: 'Filme unter dieser Regie' }).waitFor();
     await page.locator('#section-cards [data-movie-id="film"]').waitFor();
     assert.deepEqual(filmographies.at(-1), ['c', 'Director']);
+    await page.locator('#person-read').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.locator('#section-cards [data-movie-id="film"]:focus').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.locator(':focus').getAttribute('data-page'), 'start');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'person-read');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('Enter');
+    await page.locator('.director-credit[data-actor-id="c"]:focus').waitFor();
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Filme unter dieser Regie' }).waitFor();
     await page.locator('#section-cards [data-movie-id="film"]').click();
     await page.locator('#cast-list [data-actor-id="c"]').waitFor();
     await page.keyboard.press('ArrowDown');
@@ -71,7 +91,13 @@ test('Regie-Credits öffnen die richtige Filmografie und stellen den Credit-Foku
     await page.getByRole('heading', { name: 'In deiner Mediathek' }).waitFor();
     await page.locator('#section-cards [data-movie-id="film"]').waitFor();
     assert.deepEqual(filmographies.at(-1), ['c', 'Actor']);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.locator('#section-cards [data-movie-id="film"]:focus').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('Enter');
     await page.locator('#cast-list [data-actor-id="c"]:focus').waitFor();
     await page.keyboard.press('Escape');
     await page.getByRole('heading', { name: 'Filme unter dieser Regie' }).waitFor();
@@ -81,8 +107,20 @@ test('Regie-Credits öffnen die richtige Filmografie und stellen den Credit-Foku
     await page.keyboard.press('Enter');
     await page.getByText('Keine Regiefilme in deiner Mediathek.', { exact: true }).waitFor();
     assert.deepEqual(filmographies.at(-1), ['b', 'Director']);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('Enter');
     await page.locator('.director-credit[data-actor-id="b"]:focus').waitFor();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await page.locator('#movie-retry').waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'movie-retry');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'actor-back');
+    await page.keyboard.press('Enter');
+    await page.locator('.director-credit[data-actor-id="a"]:focus').waitFor();
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
     await page.locator('#cast-list [data-actor-id="c"]:focus').waitFor();
     await page.keyboard.press('Enter');

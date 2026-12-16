@@ -127,10 +127,40 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-timeline');
-    await page.keyboard.press('ArrowLeft');
+    const preview = await page.evaluate(() => {
+      for (const keyCode of [37, 37, 39]) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keyup', { keyCode, bubbles: true }));
+      }
+      return { seeks: window.avplayTest.seeks, time: document.getElementById('player-elapsed').textContent };
+    });
+    assert.deepEqual(preview, { seeks: 4, time: '00:01:24' }, 'Der Zeiger folgt den Tasten vor dem nativen Sprung');
     await page.waitForFunction(() => window.avplayTest.seeks === 5);
+    assert.match(await page.locator('#player-timeline').getAttribute('class'), /is-seek-pending/);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => window.avplayTest.seeks), 5, 'Ein laufender AVPlay-Sprung bleibt allein aktiv');
     await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
-    await page.waitForFunction(() => document.getElementById('player-elapsed').textContent === '00:01:20');
+    await page.waitForFunction(() => window.avplayTest.seeks === 6);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.waitForFunction(() => !document.getElementById('player-timeline').classList.contains('is-scrubbing'));
+    assert.equal(await page.locator('#player-elapsed').textContent(), '00:01:13');
+    const heldTime = await page.evaluate(() => {
+      const actualNow = Date.now;
+      const now = actualNow();
+      try {
+        for (const elapsed of [0, 700]) {
+          Date.now = () => now + elapsed;
+          document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true }));
+        }
+        return document.getElementById('player-elapsed').textContent;
+      } finally { Date.now = actualNow; }
+    });
+    assert.equal(heldTime, '00:01:32', 'Halten erhöht die Schrittweite');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#player-elapsed').textContent(), '00:01:13');
+    assert.equal(await page.evaluate(() => window.avplayTest.seeks), 6);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.getElementById('player-status').textContent === 'Pausiert');
     await page.evaluate(() => { window.avplayTest.getDuration = () => 0; });
@@ -140,9 +170,9 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
     assert.equal(await page.locator('#player-status').textContent(), 'Pausiert');
     await page.evaluate(() => { window.avplayTest.getDuration = () => 120000; });
     await page.waitForFunction(() => document.getElementById('player-timeline').getAttribute('aria-disabled') === 'false');
-    const controlsBounds = await page.locator('.player-buttons').boundingBox();
+    const controlsBounds = await page.locator('.player-buttons button:visible').last().boundingBox();
     const timelineBounds = await page.locator('#player-timeline').boundingBox();
-    assert.ok(timelineBounds.x > controlsBounds.x + 750, 'Zeitleiste rechts neben den Aktionen');
+    assert.ok(timelineBounds.x >= controlsBounds.x + controlsBounds.width, 'Zeitleiste rechts neben den Aktionen');
     await page.screenshot({ path: '.build/player-hud-current.png', style: '#player-video { visibility: hidden; }' });
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
@@ -170,16 +200,16 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
 
     if (tvTarget === 'tizen9') {
       await page.locator('#play-button').click();
-      await page.waitForFunction(() => window.avplayTest.seeks === 6);
+      await page.waitForFunction(() => window.avplayTest.seeks === 7);
       await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
       await page.locator('#player-forward').click({clickCount:3});
-      await page.waitForFunction(() => window.avplayTest.seeks === 7);
+      await page.waitForFunction(() => window.avplayTest.seeks === 8);
       assert.equal(await page.locator('#player-elapsed').textContent(), '00:01:00');
       await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
-      await page.waitForFunction(() => window.avplayTest.seeks === 8);
+      await page.waitForFunction(() => window.avplayTest.seeks === 9);
       await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
       assert.equal(await page.evaluate(() => window.avplayTest.position), 60000);
-      assert.equal(await page.evaluate(() => window.avplayTest.seeks), 8, 'Drei Eingaben ergeben maximal zwei native Sprünge');
+      assert.equal(await page.evaluate(() => window.avplayTest.seeks), 9, 'Drei Eingaben ergeben maximal zwei native Sprünge');
       await page.keyboard.press('Escape');
       await page.evaluate(() => {
         const timer = window.setTimeout;
@@ -199,7 +229,7 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
       const retryHls = page.waitForRequest(request => request.url().endsWith('/PlaybackInfo'));
       await page.getByRole('button', {name:'Erneut versuchen'}).click();
       assert.equal((await retryHls).postDataJSON().EnableDirectPlay, false, 'Ein erneuter Versuch bleibt bei HLS');
-      await page.waitForFunction(() => window.avplayTest.seeks === 9);
+      await page.waitForFunction(() => window.avplayTest.seeks === 10);
       assert.equal(detailRequests, detailsBeforeFallback, 'Quellenwechsel und Neuversuch verwenden die vorhandenen Filmdaten');
       await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
       await page.keyboard.press('Escape');
@@ -211,7 +241,7 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
       assert.equal(detailRequests, detailsBeforeRetry + 2, 'Eine unterbrochene Filmdatenabfrage wird einmal wiederholt');
       assert.equal(sourceFailures, 0);
       await page.getByRole('button', {name:'Erneut versuchen'}).click();
-      await page.waitForFunction(() => window.avplayTest.seeks === 10);
+      await page.waitForFunction(() => window.avplayTest.seeks === 11);
       await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
       assert.equal(await page.evaluate(() => window.avplayTest.position), 30000, 'Fehlgeschlagene Quellenabfrage erhält den Fortsetzpunkt');
 
@@ -222,7 +252,7 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
         window.avplayTest.freezeClock = true;
       });
       await page.locator('#play-button').click();
-      await page.waitForFunction(() => window.avplayTest.seeks === 11);
+      await page.waitForFunction(() => window.avplayTest.seeks === 12);
       await page.evaluate(() => {
         const av = window.avplayTest;
         av.pendingSeek();
@@ -237,40 +267,6 @@ for (const tvTarget of ['legacy', 'tizen9']) test(tvTarget + ': Player-Navigatio
       assert.equal(await page.locator('#player-loading').isVisible(), false);
       return;
     }
-    await page.evaluate(() => {
-      window.avplayTest.getDuration = () => 1200000;
-      const now = Date.now;
-      window.seekClockOffset = 0;
-      Date.now = () => now() + window.seekClockOffset;
-    });
-    const resumeSeek = await page.evaluate(() => window.avplayTest.seeks);
-    await page.locator('#play-button').click();
-    await page.waitForFunction(count => window.avplayTest.seeks > count, resumeSeek);
-    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
-    await page.locator('#player-timeline').focus();
-    async function holdRight(elapsed, expectedStep) {
-      const before = await page.evaluate(() => ({ seeks: window.avplayTest.seeks, position: window.avplayTest.position }));
-      await page.evaluate(offset => { window.seekClockOffset = offset; }, elapsed);
-      await page.keyboard.down('ArrowRight');
-      if (!expectedStep) {
-        assert.equal(await page.evaluate(() => window.avplayTest.seeks), before.seeks);
-        return;
-      }
-      await page.waitForFunction(count => window.avplayTest.seeks > count, before.seeks);
-      const target = await page.evaluate(() => {
-        window.avplayTest.pendingSeek();
-        window.avplayTest.listener.onbufferingcomplete();
-        return window.avplayTest.position;
-      });
-      assert.equal(target - before.position, expectedStep * 1000);
-    }
-    await holdRight(0, 10);
-    await holdRight(80, 0);
-    for (let time = 1100; time < 10000; time += 1000) { await holdRight(time, 30); }
-    await holdRight(10100, 40);
-    await page.keyboard.up('ArrowRight');
-    await holdRight(10200, 10);
-    await page.keyboard.up('ArrowRight');
   } finally {
     await page.close();
     await browser.close();
