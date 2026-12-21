@@ -106,13 +106,11 @@ B/T: Öffnen fokussiert das erste gewählte Genre oder die erste Kachel. Beim Er
 
 ```mermaid
 flowchart TD
-  P[Profil oben rechts] -->|OK| ACTIVE[Aktive gespeicherte Profilzeile]
-  ACTIVE <-->|hoch / runter| USERS[Weitere gespeicherte Profile]
-  USERS <-->|hoch / runter| ADD[Profil hinzufügen]
-  ADD <-->|hoch / runter| CONNECT[Smairys Connect]
-  CONNECT <-->|hoch / runter| SETTINGS[Einstellungen]
-  SETTINGS <-->|hoch / runter| LOGOUT[Abmelden]
-  LOGOUT <-->|hoch / runter| CLOSE[Schließen]
+  P[Profil oben rechts] -->|OK| ACTIVE[Aktive Profilkachel]
+  ACTIVE <-->|links / rechts| USERS[Weitere gespeicherte Profile]
+  USERS -->|runter| ADD[Profil hinzufügen]
+  ADD -->|hoch| USERS
+  ADD <-->|Steuerkreuz| SETTINGS[Kontowerkzeuge und Einstellungen]
   SETTINGS -->|OK| URL[Serveradresse]
   URL -->|unten| CHECK[Verbindung prüfen]
   CHECK <-->|links / rechts| BACK[Zurück im Dialog]
@@ -121,7 +119,7 @@ flowchart TD
   MOTION -->|unten| FORGET[Gespeicherte Anmeldung löschen]
 ```
 
-B: aktives Profil als Eintritt, anschließend Profileinstellungen sichtbar geprüft. Q: Profilaktionen sind vertikal; links/rechts bewirken dort keinen Wechsel. Die Zahl der Zeilen hängt von gespeicherten Profilen und Anmeldestatus ab. Q: Bewegung hoch → Verbindung prüfen, nicht zur zuletzt verwendeten der beiden Aktionen. Innerhalb der Bewegungsauswahl links/rechts. Löschen + oben → gewählte Bewegung.
+Gespeicherte Profile liegen in einer waagerechten Avatarreihe. Runter öffnet den Fokusweg zu den Kontowerkzeugen, Hoch von deren erster Reihe kehrt zum letzten Avatar zurück. Die Werkzeuge haben drei Spalten. In Einstellungen öffnet „Profile einzeln abmelden“ ebenfalls eine horizontale Profilreihe. Links und rechts wählen das jeweilige Profil, Hoch führt zur Überschriftaktion zurück. Die Bewegungsauswahl nutzt weiterhin links und rechts.
 
 Q: Escape schließt `connection` insgesamt über `closeConnection` und stellt den ursprünglichen Fokus wieder her; der sichtbare Zurück-Button in Einstellungen kehrt dagegen ins Profil zurück. Diese beiden Bedeutungen bei einer Überarbeitung vereinheitlichen oder bewusst erklären.
 
@@ -153,8 +151,10 @@ Die folgenden Regeln wurden in dieser Runde nicht am echten Player oder an der T
 
 - Anmeldung: hoch/runter durch sichtbare Login-Elemente. Enter auf Benutzername → Passwort; Enter auf Passwort → Anmeldung; im Serverfeld → Server speichern. QR- und Passwortpfad müssen unabhängig verfügbar bleiben. Wiederherstellung einer gespeicherten Sitzung nicht durch einen falschen Ladezustand blockieren.
 - Player mit ausgeblendetem HUD: links/rechts zeigt Steuerung und springt unmittelbar ±10 Sekunden. Sichtbares HUD: links/rechts wechselt die Playeraktionen, OK aktiviert sie.
+- Bei einem transkodierten Stream verschieben Links und Rechts den Zielzeiger mit kürzeren Schritten. Halten beschleunigt weiter. Erst OK startet den Sprung. Beim Verlassen der Zeitleiste wird ein unbestätigtes Ziel verworfen.
 - Bei ausgeblendetem HUD zeigt Hoch die Steuerung mit Fokus auf Play/Pause. Das nächste Hoch führt zum Zurück-Pfeil links oben, auch wenn das Clip-Symbol sichtbar ist. Rechts vom Pfeil erreicht das Clip-Symbol, sofern verfügbar. Links vom Clip-Symbol führt zum Pfeil. Runter vom Pfeil erreicht Play/Pause, runter vom Clip-Symbol die Zeitleiste. Rechts nach der letzten sichtbaren Playeraktion erreicht die Zeitleiste. Auf der Zeitleiste verschieben Links und Rechts den Zielzeiger sofort. Halten beschleunigt die Auswahl. Nach 200 ms ohne weitere Pfeileingabe oder mit OK springt der Player zum Ziel. Ein laufender Sprung wird abgeschlossen und danach das neueste gesendete Ziel übernommen. Zurück verwirft eine noch nicht gesendete Auswahl. OK ohne neue Auswahl pausiert oder setzt fort. Runter von der Zeitleiste führt zur letzten sichtbaren Playeraktion.
 - Native Spultasten starten beschleunigte Sprünge; OK oder Zurück beendet zuerst das Spulen. Reguläres Zurück beendet sonst den Player.
+- Bei einem fehlgeschlagenen Fortsetzen erhält der Neuversuch den Fokus. OK versucht erneut, die gespeicherte Position zu erreichen. Rechts führt zu „Von Anfang an“. Die obere Zurück-Aktion und die Zurück-Taste bleiben erreichbar.
 - Clip-Zeitlinie: links/rechts verschiebt die Auswahl, wiederholte Eingaben vergrößern den Schritt. Hoch/runter wechselt Markieren/Speichern entsprechend Bereitschaft; Zurück verlässt zuerst die Clipauswahl.
 
 T: Login, QR-Ausfall, gespeicherte Sitzung, Profilwechsel und horizontale Playersteuerung in zehn ausgewählten Tests bestanden. Dies bestätigt keine native Videowiedergabe im Desktop und keine TV-Tastaturgeometrie.

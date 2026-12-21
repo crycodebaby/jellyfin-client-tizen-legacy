@@ -71,7 +71,29 @@ function createRecommendationApi({ inbox, serverId, jellyfinUrl, profiles, reque
     const user = await get('/Users/Me', token, signal);
     const profile = user && filmId(user.Id) && directory.get(normalizedId(user.Id));
     if (!profile || (user.Policy && user.Policy.IsDisabled)) { throw new RequestError(403, 'unavailable'); }
+    if (validDisplayName(user.Name)) profile.name = user.Name.trim();
     return profile;
+  }
+
+  function validDisplayName(name) {
+    return typeof name === 'string' && name.trim().length > 0 && name.length <= 80;
+  }
+
+  async function contactsFor(profile, token, signal) {
+    const ids = [...profile.recipients];
+    if (!ids.length) return [];
+    let users;
+    try { users = await get('/Users/Public', token, AbortSignal.any([signal, AbortSignal.timeout(1200)])); }
+    catch { users = []; }
+    const liveNames = new Map();
+    if (Array.isArray(users)) {
+      for (const user of users) {
+        if (!user || !filmId(user.Id) || !validDisplayName(user.Name)) continue;
+        const id = normalizedId(user.Id);
+        if (profile.recipients.has(id)) liveNames.set(id, user.Name.trim());
+      }
+    }
+    return ids.map(id => ({ id, name: liveNames.get(id) || directory.get(id).name }));
   }
 
   function inboxView(record, profile, film) {
@@ -189,7 +211,7 @@ function createRecommendationApi({ inbox, serverId, jellyfinUrl, profiles, reque
     const signal = AbortSignal.timeout(7000);
     const profile = await profileFor(token, signal);
     if (route === '/contacts') {
-      return { contacts: [...profile.recipients].map(id => ({ id, name: directory.get(id).name })) };
+      return { contacts: await contactsFor(profile, token, signal) };
     }
     if (route === '/send') {
       const submission = { serverId, senderId: profile.id, recipientId: normalizedId(body.recipientId),

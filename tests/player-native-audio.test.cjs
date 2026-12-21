@@ -13,6 +13,7 @@ test('DirectPlay ordnet Jellyfin- und AVPlay-Spuren sicher zu', async () => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
   const calls = [];
+  let useHls = false;
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await page.addInitScript(() => {
@@ -43,6 +44,13 @@ test('DirectPlay ordnet Jellyfin- und AVPlay-Spuren sicher zu', async () => {
     await page.route('**/Items/*/PlaybackInfo', async (route) => {
       const body = route.request().postDataJSON();
       calls.push({ path: 'playback', body });
+      if (useHls) {
+        await route.fulfill({ json: { PlaySessionId: 'hls-session', MediaSources: [{
+          Id: 'hls-source', SupportsTranscoding: true, TranscodingUrl: '/Videos/movie-5/master.m3u8?StartTimeTicks=0',
+          MediaStreams: [{ Type: 'Subtitle', Index: 7, Language: 'deu', DisplayTitle: 'German erzwungen', IsTextSubtitleStream: true, IsExternal: true, IsForced: true }]
+        }] } });
+        return;
+      }
       if (body.AudioStreamIndex !== undefined && !calls.some((call) => call.path === 'selection-failed')) { calls.push({ path: 'selection-failed' }); await route.fulfill({ status: 500, body: '' }); return; }
       const source = body.AudioStreamIndex === undefined
         ? { Id: 'source', SupportsDirectPlay: true, DefaultAudioStreamIndex: 0, MediaStreams: [{ Type: 'Audio', Index: 0, Language: 'deu' }, { Type: 'Audio', Index: 4, Language: 'eng' }, { Type: 'Subtitle', Index: 7, Language: 'deu', DisplayTitle: 'Deutsch', IsTextSubtitleStream: true }] }
@@ -103,6 +111,26 @@ test('DirectPlay ordnet Jellyfin- und AVPlay-Spuren sicher zu', async () => {
     assert.equal(await page.getByRole('button', { name: 'Deutsch ✓', exact: true }).isVisible(), true);
     await page.getByRole('button', { name: 'Aus', exact: true }).click();
     assert.equal(await page.locator('#player-subtitle').isVisible(), false);
+    await page.keyboard.press('Escape');
+    useHls = true;
+    await page.evaluate(() => { window.avplayTest.pendingSeek = null; });
+    await page.locator('#play-button').click();
+    await page.waitForFunction(() => window.avplayTest.pendingSeek);
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.getByText('Wiedergabe', {exact: true}).waitFor();
+    await page.locator('#player-text').click();
+    await page.getByRole('button', { name: 'Deutsch · Fremdsprachige Szenen', exact: true }).click();
+    await page.waitForFunction(() => document.getElementById('player-subtitle').textContent === 'Hallo & willkommen');
+    assert.equal(await page.locator('#player-subtitle.is-server-subtitle').isVisible(), true);
+    const box = await page.locator('#player-subtitle').boundingBox();
+    assert.ok(box.x > 960 && box.x + box.width < 1920 && box.y + box.height < 850,
+      'Externe Untertitel liegen rechts und oberhalb der eingebrannten unteren Zeile');
+    await page.locator('#player-forward').click();
+    await page.waitForFunction(() => document.getElementById('player-subtitle').style.display === 'none');
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.locator('#player-back').click();
+    await page.evaluate(() => { window.avplayTest.pendingSeek(); window.avplayTest.listener.onbufferingcomplete(); });
+    await page.waitForFunction(() => document.getElementById('player-subtitle').textContent === 'Hallo & willkommen');
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

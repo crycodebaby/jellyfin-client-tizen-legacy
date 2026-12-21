@@ -61,6 +61,36 @@ test('Ungültige Operationen verändern weder Zustand noch Player', () => {
   assert.equal(controller.getState(), 'playing');
 });
 
+test('Abgelehnte Sprünge respektieren die aktive Suche und ihren Pufferzyklus', () => {
+  const { fake, controller } = setup();
+  const events = [];
+  controller.subscribe(event => events.push(event));
+  controller.load('test'); fake.emit('ready'); controller.pause();
+  controller.seek(30);
+  const request = fake.getLastSeekId();
+  fake.emit('buffering', null, 'active-buffer');
+  fake.emit('seekrejected', request - 1);
+  fake.emit('seekfailed', request - 1);
+  assert.equal(controller.getState(), 'seeking');
+
+  fake.emit('seekrejected', request);
+  assert.equal(controller.getState(), 'buffering');
+  assert.equal(events.at(-1).error, 'seek-rejected');
+  fake.emit('seeked', request);
+  fake.emit('buffered', null, 'stale-buffer');
+  assert.equal(controller.getState(), 'buffering');
+  fake.emit('buffered', null, 'active-buffer');
+  assert.equal(controller.getState(), 'paused');
+
+  controller.seek(40);
+  const next = fake.getLastSeekId();
+  fake.emit('seekfailed', request);
+  assert.equal(controller.getState(), 'seeking');
+  fake.emit('seekfailed', next);
+  assert.equal(controller.getState(), 'error');
+  assert.equal(events.at(-1).error, 'seek-failed');
+});
+
 test('Nicht angeforderte und verspätete Play/Pause-Ereignisse ändern den Zustand nicht', () => {
   const { fake, controller } = setup();
   controller.load('test');

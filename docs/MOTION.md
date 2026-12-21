@@ -16,6 +16,10 @@ Beim Öffnen der TV-App erscheint das Logo im Modus Voll für rund 0,7 Sekunden,
 
 Nach erfolgreicher automatischer Anmeldung zeigt die App kurz den Profilnamen. Bei mehreren gespeicherten Profilen desselben Servers öffnet sich ein Profilwähler. Nach sechs Sekunden ohne Eingabe bleibt das aktive Profil ausgewählt. Eine Eingabe hebt das Zeitlimit auf. Zurück schließt den Wähler. OK auf einem anderen Profil prüft dessen gespeicherte Sitzung beim Server. Bei einem Fehler bleibt das bisherige Profil angemeldet. Die Rückkehr aus dem Standby muss auf den Zielgeräten geprüft werden.
 
+## Profil- und Empfängerwahl
+
+In der Profil- und Empfängerreihe bleibt der Rahmen unbewegt. Im Modus Voll reagiert der Avatar beim Fokussieren kurz mit einer kleinen Anhebung. Nach 2,4 Sekunden ohne Eingabe hellt der Avatar-Rand einmal auf. Auch ein Tastendruck am Rand setzt die Wartezeit zurück. Die Empfängermarkierung erscheint kurz animiert und bleibt danach sichtbar. Reduziert verwendet nur eine kurze Blende der Markierung, Aus zeigt alle Zustände statisch.
+
 ## Verbindungsprüfung
 
 Der Orbit erscheint erst nach 200 ms bei einer noch laufenden Verbindungsprüfung. Eine zweite Prüfung währenddessen wird verhindert. Erfolg, Fehler und Zeitüberschreitung beenden den Ladezustand. Beim Verlassen des Dialogs oder Ändern der Adresse wird die Anfrage abgebrochen und ihre spätere Antwort verworfen. In den Modi Reduziert und Aus bleibt die Anzeige statisch.

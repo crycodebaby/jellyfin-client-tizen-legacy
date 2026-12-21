@@ -185,3 +185,52 @@ test('Gespeicherte Sitzung wird nach kurzem Serverausfall erneut geprüft', asyn
     assert.equal(restores,2);
   } finally { await f.close(); }
 });
+
+test('Start entfernt nur die widerrufene Kachel und übernimmt keine früheren Passwörter', async () => {
+  const f = await fixture();
+  const { page, base } = f;
+  try {
+    await page.route('**/QuickConnect/Initiate', route => route.fulfill({ status: 503 }));
+    await page.route('**/Users/expired', route => route.fulfill({ status: 401 }));
+    await page.addInitScript(server => {
+      const profile = id => ({ server, username: id, session: { userId: id, deviceId: 'tv', token: 'test-' + id } });
+      localStorage.setItem('smairys.connection', JSON.stringify({ server, username:'expired', password:'old-test' }));
+      localStorage.setItem('smairys.session', JSON.stringify(profile('expired')));
+      localStorage.setItem('smairys.profiles', JSON.stringify([profile('expired'), profile('remaining')]));
+    }, base);
+    await page.goto(base);
+    await page.locator('#login-profiles [data-profile-id="remaining"]:focus').waitFor();
+    assert.equal(await page.locator('#login-profiles [data-profile-id="expired"]').count(), 0);
+    assert.equal(await page.locator('#login-password').inputValue(), '');
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('smairys.connection'))), { server:base, username:'expired' });
+    await page.locator('#login-password').fill('typed-test');
+    await page.locator('#login-submit').focus();
+    await page.locator('[data-action="login-server"]').click({timeout:3000});
+    await page.locator('#login-server-input').fill(base + '/new-server');
+    await page.locator('#login-server-save').click();
+    assert.equal(await page.locator('#login-user').inputValue(), '');
+    assert.equal(await page.locator('#login-password').inputValue(), '');
+  } finally { await f.close(); }
+});
+
+test('Wenn die Sitzungsspeicherung scheitert, bleibt das Passwort ungespeichert', async () => {
+  const f = await fixture();
+  const { page, base } = f;
+  try {
+    await page.route('**/QuickConnect/Initiate', route => route.fulfill({ status: 503 }));
+    await page.route('**/Users/AuthenticateByName', route => route.fulfill({ json:{ AccessToken:'test-token', User:{ Id:'user', Name:'Test' } } }));
+    await page.addInitScript(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'smairys.session') throw new Error('test storage failure');
+        return write.call(this, key, value);
+      };
+    });
+    await page.goto(base);
+    await page.locator('#login-user').fill('Test');
+    await page.locator('#login-password').fill('test-password');
+    await page.locator('#login-submit').click();
+    await page.locator('#login-view').waitFor({ state:'hidden' });
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('smairys.connection'))), { server:base, username:'Test' });
+  } finally { await f.close(); }
+});

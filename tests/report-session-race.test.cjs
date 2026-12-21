@@ -23,8 +23,11 @@ async function withReportingPage(run) {
         getCurrentTime() { return window.reportPosition || 30000; }, getDuration() { return 120000; } } };
     });
     await page.route('**/Users/AuthenticateByName', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"AccessToken":"token","User":{"Id":"user"}}' }));
-    await page.route('**/Items?*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"Items":[{"Id":"movie-1","Name":"Film"}],"StartIndex":0,"TotalRecordCount":1}' }));
-    await page.route('**/Users/user/Items/movie-1', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"Id":"movie-1","Name":"Film","RunTimeTicks":1200000000}' }));
+    const movies = [{ Id: 'movie-1', Name: 'Film' }, { Id: 'movie-2', Name: 'Zweiter Film' }];
+    await page.route('**/Items?*', (route) => route.fulfill({ json: { Items: movies, StartIndex: 0, TotalRecordCount: movies.length } }));
+    for (const movie of movies) {
+      await page.route('**/Users/user/Items/' + movie.Id, (route) => route.fulfill({ json: { ...movie, RunTimeTicks: 1200000000 } }));
+    }
     let playSession = 0;
     await page.route('**/Items/*/PlaybackInfo', (route) => route.fulfill({ json: {
       PlaySessionId: `session-${++playSession}`, MediaSources: [{ Id: 'source', SupportsDirectPlay: true }]
@@ -102,6 +105,42 @@ test('Abmeldung bei ausstehendem Bericht blockiert keine neue Wiedergabe', () =>
     ]);
 }));
 
+test('Abmeldung beendet auch den wartenden Neuversuch der Abschlussmeldung', () => withReportingPage(async (page) => {
+  const reports = [];
+  await page.route('**/Sessions/Playing**', async (route) => {
+    reports.push(captureReport(route));
+    await route.fulfill({ status: reports.length === 2 ? 503 : 204, body: '' });
+  });
+  await startPlayback(page);
+  await page.evaluate(() => {
+    const timer = window.setTimeout;
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay !== 1000) return timer(fn, delay, ...args);
+      window.setTimeout = timer;
+      window.lateRetry = fn;
+      return timer(fn, 60000);
+    };
+  });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.lateRetry);
+  await page.keyboard.press('Escape');
+  await page.locator('#profile-button').click();
+  await page.locator('#auth-logout').click();
+  await page.evaluate(() => window.lateRetry());
+  await page.locator('#profile-button').click();
+  await page.locator('#auth-open').click();
+  await page.locator('#auth-password').fill('test-password');
+  await page.locator('#auth-submit').click();
+  await page.locator('[data-movie-id="movie-2"]').click();
+  await startPlayback(page);
+  await waitForReports(page, reports, 3);
+  assert.deepEqual(reports, [
+    ['/Sessions/Playing', 'session-1', 300000000],
+    ['/Sessions/Playing/Stopped', 'session-1', 300000000],
+    ['/Sessions/Playing', 'session-2', 300000000]
+  ]);
+}));
+
 test('Kurze Netzwerkfehler verlieren weder den Fortschritt noch die Endposition', () => withReportingPage(async (page) => {
   const reports = [];
   await page.route('**/Sessions/Playing**', async (route) => {
@@ -131,7 +170,36 @@ test('Kurze Netzwerkfehler verlieren weder den Fortschritt noch die Endposition'
   ]);
 }));
 
-test('Neue Wiedergabe verwirft ausstehende Wiederholungen und alte Timer', () => withReportingPage(async (page) => {
+for (const timing of ['vor', 'nach']) test('Filmwechsel ' + timing + ' dem Stoppfehler erhält die letzte Position', () => withReportingPage(async (page) => {
+  const reports = [];
+  let firstStop;
+  await page.route('**/Sessions/Playing**', async (route) => {
+    reports.push(captureReport(route));
+    if (reports.length === 2) { firstStop = route; return; }
+    await route.fulfill({ status: 204, body: '' });
+  });
+  await startPlayback(page);
+  await page.evaluate(() => { window.reportPosition = 55000; });
+  await page.keyboard.press('Escape');
+  await waitForReports(page, reports, 2);
+  if (timing === 'nach') await firstStop.fulfill({ status: 503, body: '' });
+  await page.keyboard.press('Escape');
+  await page.locator('[data-movie-id="movie-2"]').click();
+  await page.evaluate(() => { window.reportPosition = 5000; });
+  await startPlayback(page);
+  if (timing === 'vor') await firstStop.fulfill({ status: 503, body: '' });
+  await playbackTick(page, 15000);
+  await waitForReports(page, reports, 5);
+  assert.deepEqual(reports, [
+    ['/Sessions/Playing', 'session-1', 300000000],
+    ['/Sessions/Playing/Stopped', 'session-1', 550000000],
+    ['/Sessions/Playing/Stopped', 'session-1', 550000000],
+    ['/Sessions/Playing', 'session-2', 50000000],
+    ['/Sessions/Playing/Progress', 'session-2', 150000000]
+  ]);
+}));
+
+test('Neue Wiedergabe desselben Films verwirft ausstehende Wiederholungen und alte Timer', () => withReportingPage(async (page) => {
   const reports = [];
   await page.route('**/Sessions/Playing**', async (route) => {
     const report = captureReport(route);

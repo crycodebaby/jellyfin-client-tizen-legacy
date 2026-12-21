@@ -2,6 +2,14 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.76 · Stabilisierungsstand
+
+- Ein verzögerter AVPlay-Suchrückruf kann die nächste Quelle nicht mehr schließen. Wenn Fortsetzen scheitert, bietet der Player einen Neuversuch und den Start von Anfang an an.
+- Bei einem Wechsel zu einem anderen Film desselben Profils bleiben Abschlussmeldungen bei kurzen Netzfehlern wiederholbar.
+- Gültige Jellyfin-Sitzungen bleiben erhalten. Die App speichert eingegebene Passwörter nicht dauerhaft und entfernt widerrufene Profilkacheln aus der sichtbaren Auswahl.
+- Profilwahl und Filmvorschläge zeigen große Avatare und folgen mit dem Steuerkreuz der horizontalen Anordnung.
+- Der Clip-Dienst gleicht Jellyfin-Filmordner ab und erkennt erneut gesendete Aufträge. Der Fernseher unterscheidet einen unbestätigten Speichervorgang von einem bestätigten Fehler.
+
 ## 0.1.75 · Zurückpfeil und gemeinsamer Player
 
 - Auf Regie- und Schauspielerseiten, in der Serienansicht und bei „Old but Gold“ erreicht das Steuerkreuz den sichtbaren Zurückpfeil direkt aus der Kopfleiste oder der ersten Kartenreihe.

@@ -99,6 +99,8 @@ test('TV-App bestätigt Versand erst nach bewusstem Auswählen und stellt den Fi
   await page.locator('#recommendation-suggest').click();
   await page.locator('#recommendation-choices button:focus').waitFor();
   assert.equal(await page.locator('#recommendation-send').getAttribute('aria-disabled'), 'true');
+  const idleRing = page.locator('#recommendation-choices button:focus .profile-avatar');
+  assert.equal(await idleRing.evaluate(avatar => getComputedStyle(avatar, '::before').animationName), 'none');
   assert.equal(await page.locator('#recommendation-status').textContent(), 'Wähle ein Profil.');
   if (process.env.SMAIRYS_CAPTURE_RECOMMENDATION) {
     await page.screenshot({ path: '.build/recommendation-tv-send.png', animations: 'disabled' });
@@ -261,24 +263,41 @@ test('Filmvorschlag zeigt nach Wiederverbindung einen aktuellen Status und hält
   assert.equal(await page.locator('#recommendation-title').textContent(), item.film.title);
 });
 
-test('Vertikale Empfängerliste bleibt nach der Auswahl vollständig per Fernbedienung erreichbar', async t => {
-  const contacts = [contact, { id: 'c'.repeat(32), name: 'Konto C' }, { id: 'd'.repeat(32), name: 'Konto D' }];
+test('Horizontale Empfängerreihe bleibt nach der Auswahl vollständig per Fernbedienung erreichbar', async t => {
+  const contacts = [contact, { id: 'c'.repeat(32), name: 'Konto C' }, { id: 'd'.repeat(32), name: 'Konto D' },
+    { id: 'e'.repeat(32), name: 'Konto E' }, { id: 'f'.repeat(32), name: 'Konto F' }, { id: 'a'.repeat(32), name: 'Konto mit langem Profilnamen' }];
   const featureMovie = { ...movie, Name: 'Ein sehr langer Filmtitel mit zwei wirklich langen Zeilen und mehreren bedeutenden Worten', ImageTags: { Primary: 'fixture' } };
-  const { page, calls, connection } = await withApp(t, false, { contacts, featureMovie });
+  const { page, calls, connection } = await withApp(t, false, { contacts, featureMovie, motion: 'full' });
   await page.waitForFunction(() => document.getElementById('profile-button-name').textContent === 'Konto B');
   await page.locator('#navigation [data-page="filme"]').click();
   await page.locator('[data-movie-id="' + movie.Id + '"]:visible').first().click();
   await page.locator('#recommendation-suggest').click();
   const choice = name => page.locator('#recommendation-choices button:focus').getByText(name);
   await choice('Konto B').waitFor();
+  const firstAvatar = page.locator('#recommendation-choices button:first-child .profile-avatar');
+  await page.waitForFunction(() => !!document.querySelector('#recommendation-choices .is-avatar-idle'));
+  const idle = await firstAvatar.evaluate(avatar => {
+    const ring = getComputedStyle(avatar, '::before');
+    return [ring.animationName, ring.animationDelay, ring.animationIterationCount];
+  });
+  assert.deepEqual(idle, ['smairys-avatar-idle', '0s', '1']);
+  await page.keyboard.press('ArrowLeft');
+  await choice('Konto B').waitFor();
+  assert.equal(await firstAvatar.evaluate(avatar => getComputedStyle(avatar, '::before').animationName), 'none');
   await page.locator('#recommendation-poster').waitFor();
   const [choices, actions] = await Promise.all(['#recommendation-choices', '.recommendation-actions'].map(selector => page.locator(selector).boundingBox()));
   assert.ok(actions.y - choices.y - choices.height >= 12);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
   await choice('Konto C').waitFor();
+  assert.equal(await firstAvatar.evaluate(avatar => getComputedStyle(avatar, '::before').animationName), 'none');
   await page.keyboard.press('Enter');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await choice('Konto D').waitFor();
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); }
+  await choice('Konto mit langem Profilnamen').waitFor();
+  assert.ok(await page.locator('#recommendation-choices').evaluate(rail => rail.scrollLeft > 0));
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowLeft'); }
   await choice('Konto D').waitFor();
   assert.equal(calls.filter(call => call.type === 'send').length, 0);
   await page.keyboard.press('ArrowDown');
@@ -299,14 +318,16 @@ test('Vertikale Empfängerliste bleibt nach der Auswahl vollständig per Fernbed
   await page.locator('#recommendation-suggest').click();
   await choice('Konto B').waitFor();
   await page.keyboard.press('Enter');
-  for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); }
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
   connection.rejectSend = 404;
   await page.keyboard.press('Enter');
   await page.getByText('Dieser Vorschlag kann nicht gesendet werden.', { exact: true }).waitFor();
   await page.keyboard.press('ArrowUp');
   await choice('Konto D').waitFor();
   await page.keyboard.press('Enter');
-  assert.equal(await choice('Konto D').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#recommendation-choices button:focus').getAttribute('aria-pressed'), 'true');
   assert.ok(await page.locator('#recommendation-send').isVisible());
 });
 

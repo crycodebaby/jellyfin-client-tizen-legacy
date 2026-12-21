@@ -149,6 +149,15 @@
       });
     }
 
+    function publicProfiles(callback) {
+      return send({ url: base + '/Users/Public', headers: { Authorization: header(null) }, preserveSessionOn401: true }, function (error, data) {
+        if (error || !Array.isArray(data)) { callback(error || { type: 'parse' }); return; }
+        callback(null, data.filter(function (user) {
+          return user && validId(user.Id) && typeof user.Name === 'string' && user.Name.trim() && user.Name.length <= 80;
+        }));
+      });
+    }
+
     function movies(start, limit, callback) {
       var url;
       var timer;
@@ -437,7 +446,12 @@
         Name: browser ? 'Smairys Web' : 'Smairys Tizen', MaxStreamingBitrate: 12000000,
         DirectPlayProfiles: [{ Container: 'mp4', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac' }],
         TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: '2', MinSegments: 1 }],
-        ContainerProfiles: [], CodecProfiles: [], SubtitleProfiles: []
+        ContainerProfiles: [], CodecProfiles: [],
+        SubtitleProfiles: browser ? [] : [
+          { Format: 'srt', Method: 'External' },
+          { Format: 'subrip', Method: 'External' },
+          { Format: 'vtt', Method: 'External' }
+        ]
       };
       if (!token || typeof itemId !== 'string' || !itemId || (selection && (!validId(selection.sourceId) || typeof selection.index !== 'number' || !isFinite(selection.index) || selection.index < 0 || selection.index % 1 || selection.index > 2147483647))) {
         timer = root.setTimeout(function () { if (revision === generation) { callback({ type: token ? 'arguments' : 'unauthorized' }); } }, 0);
@@ -446,6 +460,10 @@
       function requestPlayback(selection, done) {
         var body = { UserId: userId, MaxStreamingBitrate: 12000000, DeviceProfile: profile };
         if (browser) { body.EnableDirectStream = false; }
+        else {
+          body.SubtitleStreamIndex = -1;
+          body.AlwaysBurnInSubtitleWhenTranscoding = false;
+        }
         if (forceHls) { body.EnableDirectPlay = false; body.EnableDirectStream = false; }
         if (selection) {
           body.MediaSourceId = selection.sourceId;
@@ -471,6 +489,10 @@
         var j;
         var path;
         var hlsPath;
+        var fullHlsSubtitleClock = false;
+        var canSeparateHlsSubtitles;
+        var subtitleParameters;
+        var tracks;
         if (error) { return { error: error }; }
         if (!data || data.ErrorCode || !Array.isArray(data.MediaSources) || typeof data.PlaySessionId !== 'string' || !data.PlaySessionId) { return { error: { type: 'playback-unavailable' } }; }
         for (i = 0; i < data.MediaSources.length; i += 1) {
@@ -492,6 +514,9 @@
             if (/(?:%|\\|\/\.\.?\/)/.test(path) || (path.toLowerCase().indexOf(('/Videos/' + encodeURIComponent(itemId) + '/').toLowerCase()) !== 0 && !(hlsPath && /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(itemId) && hlsPath[1].replace(/-/g, '').toLowerCase() === itemId.replace(/-/g, '').toLowerCase()))) { continue; }
             params = query.length === 2 ? query[1].split('&') : [];
             keyCount = 0;
+            canSeparateHlsSubtitles = !browser && /\/master\.m3u8$/i.test(path);
+            fullHlsSubtitleClock = canSeparateHlsSubtitles;
+            subtitleParameters = [];
             try {
               for (j = 0; j < params.length; j += 1) {
                 key = params[j].split('=')[0];
@@ -502,18 +527,41 @@
                   if (decodeURIComponent(value.replace(/\+/g, ' ')) !== token) { keyCount = 2; break; }
                   params[j] = 'ApiKey=' + encodeURIComponent(token);
                 }
+                if (key === 'params' || key === 'starttimeticks' || key === 'startpositionticks') {
+                  value = decodeURIComponent(params[j].substring(params[j].indexOf('=') + 1)).toLowerCase();
+                  if (key === 'params' ? !!value : !/^0+$/.test(value)) {
+                    canSeparateHlsSubtitles = false;
+                    fullHlsSubtitleClock = false;
+                  }
+                }
+                if (key === 'subtitlestreamindex' || key === 'subtitlemethod' ||
+                    key === 'alwaysburninsubtitlewhentranscoding' || key === 'enablesubtitlesinmanifest') {
+                  subtitleParameters.push(j);
+                  value = decodeURIComponent(params[j].substring(params[j].indexOf('=') + 1)).toLowerCase();
+                  if (key === 'subtitlestreamindex' ? value !== '-1' :
+                      (key === 'subtitlemethod' ? value !== 'external' : value === 'true')) {
+                    fullHlsSubtitleClock = false;
+                  }
+                }
               }
             } catch (ignore) { continue; }
             if (keyCount > 1) { continue; }
-            path = query[0] + (query.length === 2 ? '?' + params.join('&') : '');
+            tracks = subtitleTracks(source);
+            if (canSeparateHlsSubtitles && tracks.some(function (track) { return track.external && track.text; })) {
+              // Keep packed or offset HLS requests intact. Jellyfin can let packed Params override named fields.
+              params = params.filter(function (unused, index) { return subtitleParameters.indexOf(index) < 0; });
+              params.push('SubtitleStreamIndex=-1', 'SubtitleMethod=External', 'AlwaysBurnInSubtitleWhenTranscoding=false', 'EnableSubtitlesInManifest=false');
+              fullHlsSubtitleClock = true;
+            }
+            if (!keyCount) { params.push('ApiKey=' + encodeURIComponent(token)); }
+            path = query[0] + '?' + params.join('&');
             url = basePath && path.indexOf(basePath + '/') !== 0 ? base + path : origin + path;
-            if (!keyCount) { url += (query.length === 2 ? '&' : '?') + 'ApiKey=' + encodeURIComponent(token); }
             method = 'Transcode';
             break;
           }
         }
         if (!url) { return { error: { type: 'playback-unavailable' } }; }
-        return { source: source, info: { url: url, itemId: itemId, mediaSourceId: source.Id, playSessionId: data.PlaySessionId, playMethod: method, audioTracks: audioTracks(source), subtitleTracks: subtitleTracks(source), audioStreamIndex: typeof source.DefaultAudioStreamIndex === 'number' ? source.DefaultAudioStreamIndex : null } };
+        return { source: source, info: { url: url, itemId: itemId, mediaSourceId: source.Id, playSessionId: data.PlaySessionId, playMethod: method, fullHlsSubtitleClock: method === 'Transcode' && fullHlsSubtitleClock, audioTracks: audioTracks(source), subtitleTracks: subtitleTracks(source), audioStreamIndex: typeof source.DefaultAudioStreamIndex === 'number' ? source.DefaultAudioStreamIndex : null } };
       }
       function subtitleTracks(source) {
         var result = [], streams = source.MediaStreams, stream, i;
@@ -521,7 +569,7 @@
         for (i = 0; i < streams.length; i += 1) {
           stream = streams[i];
           if (!stream || stream.Type !== 'Subtitle' || typeof stream.Index !== 'number' || !isFinite(stream.Index) || stream.Index < 0 || stream.Index % 1 || stream.Index > 2147483647) { continue; }
-          result.push({ index: stream.Index, language: typeof stream.Language === 'string' ? stream.Language.substring(0, 32) : '', title: typeof stream.DisplayTitle === 'string' ? stream.DisplayTitle.substring(0, 160) : '', text: stream.IsTextSubtitleStream === true });
+          result.push({ index: stream.Index, language: typeof stream.Language === 'string' ? stream.Language.substring(0, 32) : '', title: typeof stream.DisplayTitle === 'string' ? stream.DisplayTitle.substring(0, 160) : '', text: stream.IsTextSubtitleStream === true, external: stream.IsExternal === true, forced: stream.IsForced === true });
         }
         return result;
       }
@@ -632,7 +680,7 @@
       }
     }
 
-    return { login: login, beginQuickConnect: beginQuickConnect, pollQuickConnect: pollQuickConnect, finishQuickConnect: finishQuickConnect, cancelQuickConnect: cancelQuickConnect, exportSession: exportSession, restoreSession: restoreSession, movies: movies, movieDetails: movieDetails, personDetails: personDetails, localTrailers: localTrailers, searchPeople: searchPeople, browseActors: browseActors, rankedMovieActors: rankedMovieActors, searchMovies: searchMovies, searchSeries: searchSeries, seriesChildren: seriesChildren, actorMovies: actorMovies, actorSeries: actorSeries, collections: collections, collectionMovies: collectionMovies, collectionActorMovies: collectionActorMovies, favorites: favorites, genres: genres, discoverMovies: discoverMovies, filterMovies: filterMovies, latestMovies: latestMovies, resumeMovies: resumeMovies, recentlyPlayedMovies: recentlyPlayedMovies, setFavorite: setFavorite, authorizeQuickConnect: authorizeQuickConnect, playbackInfo: playbackInfo, selectAudio: selectAudio, subtitleText: subtitleText, reportPlayback: reportPlayback, logout: logout, isAuthenticated: function () { return !!token; } };
+    return { login: login, beginQuickConnect: beginQuickConnect, pollQuickConnect: pollQuickConnect, finishQuickConnect: finishQuickConnect, cancelQuickConnect: cancelQuickConnect, exportSession: exportSession, restoreSession: restoreSession, publicProfiles: publicProfiles, movies: movies, movieDetails: movieDetails, personDetails: personDetails, localTrailers: localTrailers, searchPeople: searchPeople, browseActors: browseActors, rankedMovieActors: rankedMovieActors, searchMovies: searchMovies, searchSeries: searchSeries, seriesChildren: seriesChildren, actorMovies: actorMovies, actorSeries: actorSeries, collections: collections, collectionMovies: collectionMovies, collectionActorMovies: collectionActorMovies, favorites: favorites, genres: genres, discoverMovies: discoverMovies, filterMovies: filterMovies, latestMovies: latestMovies, resumeMovies: resumeMovies, recentlyPlayedMovies: recentlyPlayedMovies, setFavorite: setFavorite, authorizeQuickConnect: authorizeQuickConnect, playbackInfo: playbackInfo, selectAudio: selectAudio, subtitleText: subtitleText, reportPlayback: reportPlayback, logout: logout, isAuthenticated: function () { return !!token; } };
   }
 
   root.SMAIRYS_JELLYFIN = { create: create, normalizeAddress: normalizeAddress };

@@ -2,7 +2,14 @@
 
 Aktueller Stand in [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md). Produktziele in [ZIELBILD.md](docs/ZIELBILD.md). Erledigte Versionsänderungen stehen im [Versionsverlauf](CHANGELOG.md).
 
+Der [Entwurf für Familienprofile](docs/FAMILY_PROFILES.md) beschreibt den Connect-Einstieg, Profilbearbeitung und die freiwillig geteilte TV-Historie.
+
+Der [Untertitel-Pilot](docs/TV_FORCED_SUBTITLES.md) beschreibt deutsche Forced-Untertitel, die lokale Erstellung und die Abnahme auf beiden TV-Generationen.
+
 ## Nächste Geräteabnahme
+
+- [ ] Auf Tizen 2.4 und 9 jeweils Fortsetzen, Neuversuch, „Von Anfang an“ und den Wechsel während eines laufenden Sprungs mit echten Filmen prüfen. Den Schlussbericht bei einer kurzen Netzunterbrechung kontrollieren.
+- [ ] Avatar-Mikroanimationen in Profilwahl und Filmvorschlägen bei Voll, Reduziert und Aus auf beiden Tizen-Zielen prüfen.
 
 - [ ] Gemeinsamen Stand 0.1.75 auf beiden Tizen-Zielen mit echten Medien abnehmen. HUD, schnelles Spulen und Fokus zum sichtbaren Zurückpfeil prüfen. Auf Tizen 9 zusätzlich wiederholte Sprünge, HLS-Neuversuch und Rückkehr zum Fortsetzpunkt prüfen. [Buildprofile](docs/TIZEN_BUILD.md) · [Neo-Player](docs/TIZEN_9_PLAYER.md)
 - [x] Fokusrahmen, Scroll-Pfeile, Listenende und gefühltes Tempo auf dem ersten Tizen-2.4-TV mit 0.1.67 bestätigen. Die gemeldete Wartezeit auf die Besetzung wird separat geprüft.

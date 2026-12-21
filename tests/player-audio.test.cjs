@@ -94,7 +94,7 @@ test('Server-Tonwechsel verhandelt vor Neustart und bewahrt den Fortschritt', as
     assert.equal(await page.getByRole('button', { name: 'Deutsch · 1 · Neustart' }).isVisible(), true);
     await page.keyboard.press('Escape');
     await page.locator('#player-text').click();
-    assert.equal(await page.getByRole('button', { name: 'Deutsch · nur Direktwiedergabe' }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Deutsch · hier nicht verfügbar' }).isDisabled(), true);
     await page.keyboard.press('Escape');
     const reports = calls.filter((call) => call.path.startsWith('/Sessions/Playing'));
     assert.ok(reports.some((call) => call.path.endsWith('/Stopped') && call.body.PositionTicks === 300000000));

@@ -48,9 +48,8 @@ test('Tizen-Pufferziel wird nach open und vor prepareAsync gesetzt', () => {
   assert.equal(fake.prepares.length, 2, 'Fehlende native Unterstützung blockiert die Wiedergabe nicht');
 });
 
-test('Neo hält Position und Dauer während eines ausstehenden Sprungs ohne native Abfragen', () => {
-  const {window, fake} = setup();
-  const adapter = window.SMAIRYS_AVPLAY.create(fake, {guardSeekTime:true});
+test('AVPlay hält Position und Dauer während eines ausstehenden Sprungs ohne native Abfragen', () => {
+  const {adapter, fake} = setup();
   adapter.prepare('sample', () => {});
   fake.prepares[0].ok();
   assert.equal(adapter.getPosition(), 1.5);
@@ -76,6 +75,46 @@ test('Stop während einer Suche schließt AVPlay erst nach dem Suchrückruf', ()
   fake.seeks[0].ok();
   assert.deepEqual(fake.calls.slice(-2), [['stop'], ['close']]);
   assert.equal(controller.getState(), 'stopped');
+});
+
+test('Filmwechsel vor Suchrückruf öffnet erst nach Freigabe und überspringt abgebrochene Starts', () => {
+  const {window, fake, controller} = setup();
+  const next = () => window.SMAIRYS_PLAYBACK.createController(window.SMAIRYS_AVPLAY.create(fake));
+  controller.load('first'); fake.prepares[0].ok();
+  controller.seek(5);
+  controller.dispose();
+  const cancelled = next();
+  cancelled.load('cancelled'); cancelled.dispose();
+  const second = next();
+  second.load('second');
+  assert.equal(fake.prepares.length, 1);
+  fake.seeks[0].ok();
+  assert.deepEqual(fake.calls.slice(-4, -1), [['stop'], ['close'], ['open', 'second']]);
+  fake.prepares[1].ok();
+  fake.seeks[0].error();
+  fake.listeners[0].onerror();
+  assert.equal(second.getState(), 'playing');
+  assert.deepEqual(fake.calls.at(-1), ['play']);
+});
+
+test('Ausbleibender Suchrückruf blockiert die nächste Quelle nur begrenzt', () => {
+  const {window, fake, controller} = setup();
+  let release;
+  window.setTimeout = (fn, delay) => { assert.equal(delay, 2000); release = fn; return 1; };
+  window.clearTimeout = () => {};
+  controller.load('first'); fake.prepares[0].ok();
+  controller.seek(5);
+  controller.stop();
+  controller.load('second');
+  release();
+  fake.prepares[1].ok();
+  assert.equal(controller.getState(), 'playing');
+  controller.seek(7);
+  fake.seeks[0].error();
+  assert.equal(controller.getState(), 'seeking');
+  assert.deepEqual(fake.calls.at(-1), ['play']);
+  fake.seeks[1].ok();
+  assert.equal(controller.getState(), 'playing');
 });
 
 test('Controller steuert AVPlay samt Pause, Pufferung, Suche und Ende', () => {
@@ -118,6 +157,58 @@ test('Alte Vorbereitung, Listener und Suche können neue Wiedergabe nicht beeinf
   assert.equal(controller.getState(), 'playing');
   controller.stop(); old.onbufferingstart(); fake.listeners[1].onerror();
   assert.equal(controller.getState(), 'stopped');
+});
+
+test('AVPlay-Ablehnung hält den bestätigten Zeitstand und die alte Wiedergabe', () => {
+  const {fake, adapter, controller} = setup();
+  const events = [];
+  controller.subscribe(event => events.push(event));
+  controller.load('sample');
+  fake.prepares[0].ok();
+  fake.getState = () => 'PLAYING';
+  fake.getCurrentTime = () => 8000;
+  assert.equal(adapter.getPosition(), 8);
+
+  controller.seek(2);
+  const rejected = fake.seeks[0];
+  fake.listeners[0].oncurrentplaytime(2000);
+  fake.getCurrentTime = () => 8150;
+  rejected.error();
+  assert.equal(events.at(-1).state, 'playing');
+  assert.equal(events.at(-1).previous, 'seeking');
+  assert.equal(events.at(-1).error, 'seek-rejected');
+  assert.equal(adapter.getPosition(), 8.15);
+  assert.deepEqual(fake.calls.at(-1), ['play']);
+
+  controller.pause();
+  fake.getState = () => 'PAUSED';
+  fake.seekTo = () => { throw new Error('native invalid operation'); };
+  assert.equal(controller.seek(3), true);
+  assert.equal(controller.getState(), 'paused');
+  assert.equal(events.at(-1).error, 'seek-rejected');
+  rejected.ok();
+  assert.equal(events.at(-1).error, 'seek-rejected');
+  assert.deepEqual(fake.calls.at(-1), ['pause']);
+});
+
+test('AVPlay-Ablehnung mit geschlossener Quelle oder zurückgesetzter Zeit bleibt fatal', () => {
+  for (const [state, time] of [['IDLE', 8000], ['PLAYING', 0], ['PLAYING', NaN]]) {
+    const {fake, adapter, controller} = setup();
+    const events = [];
+    controller.subscribe(event => events.push(event));
+    controller.load('sample');
+    fake.prepares[0].ok();
+    fake.getCurrentTime = () => 8000;
+    adapter.getPosition();
+    controller.seek(3);
+    fake.getState = () => state;
+    fake.getCurrentTime = () => time;
+    fake.seeks[0].error();
+    assert.equal(controller.getState(), 'error');
+    assert.equal(events.at(-1).error, 'seek-failed');
+    assert.deepEqual(fake.calls.slice(-2), [['stop'], ['close']]);
+    assert.equal(adapter.getPosition(), 8);
+  }
 });
 
 test('Natürliches Ende übernimmt die aktuelle native Position vor dem Schließen', () => {

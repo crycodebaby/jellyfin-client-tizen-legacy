@@ -272,7 +272,7 @@ function createRelay(options) {
       q.push({body,expires:time+eventTtl}); return send(res,200,{ok:true});
     });
   });
-  server.on('close', () => { sessions.clear(); attempts.clear(); });
+  server.on('close', () => { sessions.clear(); attempts.clear(); if (clipApi) clipApi.close(); });
   return server;
 }
 if (require.main === module) {
@@ -283,7 +283,12 @@ if (require.main === module) {
   let clips;
   const configPath=process.env.SMAIRYS_CLIP_CONFIG;
   if(configPath){
-    try {const config=JSON.parse(fs.readFileSync(configPath,'utf8'));clips={root:config.root,server:config.server,mediaRoots:config.mediaRoots,ffmpeg:config.ffmpeg,ffprobe:config.ffprobe};}
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      clips = { root: config.root, server: config.server, mediaRoots: config.mediaRoots, mediaLibrary: config.mediaLibrary,
+        ffmpeg: config.ffmpeg, ffprobe: config.ffprobe, jobDatabase: path.join(path.dirname(configPath), 'clip-jobs.sqlite'),
+        recordFailure: stage => process.stdout.write(`[${new Date().toISOString()}] Clip fehlgeschlagen: ${stage}\n`) };
+    }
     catch(_){process.stderr.write('Clip-Konfiguration nicht verfügbar.\n');process.exit(1);}
   }
   createRelay({host,port,clips}).listen(port,host);

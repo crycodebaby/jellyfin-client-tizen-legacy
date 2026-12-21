@@ -326,7 +326,7 @@ test('Wiedergabeinfo bietet kontrollierte Direkt- und Transcoding-Quellen', () =
   const body = JSON.parse(requests[1].options.body);
   assert.equal(body.UserId, 'user-1');
   assert.equal(body.DeviceProfile.TranscodingProfiles[0].Protocol, 'hls');
-  requests[1].callback(null, { PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true }] });
+  requests[1].callback(null, { PlaySessionId: 'session', MediaSources: [{ Id: 'source', SupportsDirectPlay: true, SupportsTranscoding: true, TranscodingUrl: '/Videos/film-1/master.m3u8?SubtitleStreamIndex=0&SubtitleMethod=Encode' }] });
   assert.equal(result.data.playMethod, 'DirectPlay');
   assert.match(result.data.url, /\/Videos\/film-1\/stream\?static=true/);
   assert.match(result.data.url, /ApiKey=token-1/);
@@ -614,4 +614,74 @@ test('Text subtitles come from authenticated Jellyfin metadata and safe endpoint
   assert.doesNotMatch(requests[2].options.url, /token-1/); assert.match(requests[2].options.headers.Authorization, /Token="token-1"/);
   requests[2].callback(null, 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHallo\n'); assert.equal(result.error, null);
   client.subtitleText('film', 'source', 7, (error) => { result = error; }); requests[3].callback(null, '<html>error</html>'); assert.equal(result.type, 'parse');
+});
+
+test('TV fordert externe Untertitel an und hält sie bei durchgehendem HLS getrennt', () => {
+  const { api, requests } = setup();
+  const client = api.create('http://example.invalid');
+  authenticate(client, requests);
+  const packed = encodeURIComponent(';;;;;;;7');
+  for (const [query, separate] of [
+    ['', true],
+    ['?StartTimeTicks=0&SubtitleStreamIndex=-1', true],
+    ['?StartTimeTicks=0&SubtitleStreamIndex=7&%73ubtitleStreamIndex=6&SubtitleMethod=Encode&AlwaysBurnInSubtitleWhenTranscoding=true&EnableSubtitlesInManifest=true&VideoCodec=h264&AudioStreamIndex=2&api_key=token-1', true],
+    ['?StartTimeTicks=600000000&SubtitleStreamIndex=7&SubtitleMethod=Encode', false],
+    ['?Params=' + packed + '&SubtitleMethod=Encode', false]
+  ]) {
+    let result;
+    client.playbackInfo('film', (error, info) => { result = {error, info}; });
+    const request = requests.at(-1);
+    const body = JSON.parse(request.options.body);
+    assert.equal(body.SubtitleStreamIndex, -1);
+    assert.equal(body.AlwaysBurnInSubtitleWhenTranscoding, false);
+    assert.deepEqual(body.DeviceProfile.SubtitleProfiles, ['srt', 'subrip', 'vtt'].map(Format => ({Format, Method: 'External'})));
+    request.callback(null, { PlaySessionId: 'session', MediaSources: [{
+      Id: 'source', SupportsTranscoding: true, TranscodingUrl: '/Videos/film/master.m3u8' + query,
+      MediaStreams: [{ Type: 'Subtitle', Index: 7, Language: 'deu', IsTextSubtitleStream: true, IsExternal: true, IsForced: true }]
+    }] });
+    assert.equal(result.error, null);
+    assert.equal(result.info.fullHlsSubtitleClock, separate);
+    assert.equal(result.info.subtitleTracks[0].forced, true);
+    assert.equal(result.info.subtitleTracks[0].external, true);
+    const actualParams = new URL(result.info.url).searchParams;
+    if (separate) {
+      assert.deepEqual(actualParams.getAll('SubtitleStreamIndex'), ['-1']);
+      assert.deepEqual(actualParams.getAll('subtitleStreamIndex'), []);
+      assert.deepEqual(actualParams.getAll('SubtitleMethod'), ['External']);
+      assert.deepEqual(actualParams.getAll('AlwaysBurnInSubtitleWhenTranscoding'), ['false']);
+      assert.deepEqual(actualParams.getAll('EnableSubtitlesInManifest'), ['false']);
+      if (query.includes('AudioStreamIndex')) {
+        assert.equal(actualParams.get('AudioStreamIndex'), '2');
+        assert.equal(actualParams.get('VideoCodec'), 'h264');
+        assert.equal(actualParams.get('StartTimeTicks'), '0');
+      }
+    } else {
+      assert.equal(result.info.url, 'http://example.invalid/Videos/film/master.m3u8' + query + '&ApiKey=token-1');
+      assert.equal(actualParams.get('SubtitleMethod'), 'Encode');
+    }
+    assert.deepEqual(actualParams.getAll('ApiKey'), ['token-1']);
+  }
+});
+
+test('Web sowie HLS ohne externe Textspur behalten die Untertitel-URL des Servers', () => {
+  for (const [browser, external] of [[true, true], [false, false]]) {
+    const { api, requests } = setup();
+    const client = api.create('http://example.invalid', {browser});
+    authenticate(client, requests);
+    let result;
+    client.playbackInfo('film', (error, info) => { result = {error, info}; });
+    const body = JSON.parse(requests.at(-1).options.body);
+    if (browser) {
+      assert.equal(body.AlwaysBurnInSubtitleWhenTranscoding, undefined);
+      assert.deepEqual(body.DeviceProfile.SubtitleProfiles, []);
+    }
+    const path = '/Videos/film/master.m3u8?SubtitleStreamIndex=7&SubtitleMethod=Encode';
+    requests.at(-1).callback(null, { PlaySessionId: 'session', MediaSources: [{
+      Id: 'source', SupportsTranscoding: true, TranscodingUrl: path,
+      MediaStreams: [{ Type: 'Subtitle', Index: 7, IsTextSubtitleStream: true, IsExternal: external }]
+    }] });
+    assert.equal(result.error, null);
+    assert.equal(result.info.url, 'http://example.invalid' + path + '&ApiKey=token-1');
+    assert.equal(result.info.fullHlsSubtitleClock, false);
+  }
 });

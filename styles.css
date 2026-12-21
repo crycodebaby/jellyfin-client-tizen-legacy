@@ -459,6 +459,10 @@ button { cursor: pointer; }
 .player-timeline[aria-disabled="true"]:not(.is-scrubbing) .timeline-thumb { display: none; }
 .player-subtitle { position: absolute; left: 220px; right: 220px; bottom: 220px; color: #fff; font-size: 34px; line-height: 1.3; text-align: center; text-shadow: 2px 2px 5px #000, -2px -2px 5px #000; white-space: pre-line; }
 .player-view.has-hud .player-subtitle { bottom: 310px; }
+.player-subtitle.is-server-subtitle, .player-view.has-hud .player-subtitle.is-server-subtitle {
+  left: 57%; right: 7%; bottom: 36%; padding: 10px 20px;
+  background: rgba(0, 0, 0, 0.78); border-radius: 12px;
+}
 .track-menu { position: absolute; right: 90px; top: 150px; width: 560px; max-height: 780px; overflow: hidden; padding: 40px; border: 1px solid #393a3c; border-radius: 12px; background: #15171a; }
 .track-menu h2 { margin: 0 0 22px; font-size: 38px; }
 .track-menu p { color: #aaa; font-size: 22px; }
@@ -732,3 +736,57 @@ button { cursor: pointer; }
 .profile-actions #auth-logout { background: transparent; color: #c4bab2; }
 .profile-row .profile-avatar { display: inline-block; width: 46px; height: 46px; margin-right: 15px; border-radius: 50%; background: #633e29; color: #fff0df; text-align: center; line-height: 46px; vertical-align: middle; }
 .profile-active { float: right; margin-top: 10px; color: #e7b894; font-size: 19px; }
+
+#profile-rows, #profile-removal, #recommendation-modal[data-mode="send"] .recommendation-choices {
+  position: relative; overflow-x: auto; overflow-y: hidden; white-space: nowrap;
+  padding: 8px; max-height: none;
+}
+#profile-rows:empty { display: none; }
+#profile-rows .profile-row, #profile-removal .profile-row,
+#recommendation-modal[data-mode="send"] .recommendation-choices .profile-row {
+  position: relative; display: inline-block; vertical-align: top; width: 168px; height: 190px;
+  margin: 0 12px 0 0; padding: 12px 6px 6px; border: 2px solid transparent;
+  border-radius: 20px; background: transparent; text-align: center; white-space: normal;
+}
+#profile-rows .profile-row:last-child, #profile-removal .profile-row:last-child,
+#recommendation-modal[data-mode="send"] .recommendation-choices .profile-row:last-child { margin-right: 0; }
+#profile-rows .profile-row.is-focused, #profile-rows .profile-row:focus,
+#profile-removal .profile-row.is-focused, #profile-removal .profile-row:focus,
+#recommendation-modal[data-mode="send"] .profile-row.is-focused,
+#recommendation-modal[data-mode="send"] .profile-row:focus {
+  border-color: #ffc18d; background: #312820;
+}
+#profile-rows .profile-avatar, #profile-removal .profile-avatar, #recommendation-modal[data-mode="send"] .profile-avatar {
+  position: relative; display: block; width: 98px; height: 98px; margin: 0 auto 9px; line-height: 94px;
+  font-size: 48px; border: 2px solid rgba(255,255,255,.28); color: #fff8f1;
+}
+#profile-rows .profile-avatar::before, #recommendation-modal[data-mode="send"] .profile-avatar::before {
+  content: ""; position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px;
+  border: 2px solid #fff3df; border-radius: 50%; opacity: 0; pointer-events: none;
+}
+.profile-row .avatar-tone-0 { background: linear-gradient(145deg,#ae5b48,#5b354d); }
+.profile-row .avatar-tone-1 { background: linear-gradient(145deg,#457783,#294653); }
+.profile-row .avatar-tone-2 { background: linear-gradient(145deg,#7561a5,#42385e); }
+.profile-row .avatar-tone-3 { background: linear-gradient(145deg,#94703d,#5a4432); }
+.profile-row .avatar-tone-4 { background: linear-gradient(145deg,#477a64,#315348); }
+.profile-row .avatar-tone-5 { background: linear-gradient(145deg,#9a5c78,#5c3a55); }
+#profile-rows .profile-row-name, #profile-removal .profile-row-name, #recommendation-modal[data-mode="send"] .profile-row-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  min-height: 48px; max-height: 48px; overflow: hidden; word-wrap: break-word;
+  font-size: 22px; line-height: 24px; color: #f1eee9;
+}
+#profile-rows .profile-active, #profile-removal .profile-active {
+  display: block; float: none; margin: 0; font-size: 17px; line-height: 19px; color: #c5dac9;
+}
+#recommendation-modal[data-mode="send"] .recommendation-copy { height: 560px; }
+#recommendation-modal[data-mode="send"] .recommendation-choices { margin-top: 10px; }
+#recommendation-modal[data-mode="send"] .profile-row[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 10px; right: 20px; width: 31px; height: 31px;
+  border: 2px solid #1b1c23; border-radius: 50%; background: #d3e2d5;
+  color: #21382b; font-size: 21px; line-height: 27px; text-align: center;
+}
+.profile-actions.is-connected .profile-tools .action-button {
+  display: inline-block; vertical-align: top; width: 31%; min-width: 0; min-height: 60px;
+  margin: 0 1.5% 10px 0; padding: 8px 11px; border-radius: 12px;
+  text-align: center; white-space: normal; font-size: 20px; line-height: 1.16;
+}

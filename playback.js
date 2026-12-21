@@ -3,9 +3,12 @@
 
   // Adapter contract: prepare(source, callback), play(operationId),
   // pause(operationId), seek(seconds, operationId), stop(). The callback
-  // reports ready, playing, paused, buffering, buffered, seeked, ended or error
+  // reports ready, playing, paused, buffering, buffered, seeked, seekrejected,
+  // seekfailed, ended or error
   // using callback(type, operationId, bufferId).
-  // playing, paused and seeked must carry the corresponding operationId.
+  // playing, paused and the three seek outcomes carry the operationId.
+  // seekrejected confirms that the adapter is still at the original playback
+  // position and can keep the session. seekfailed invalidates it.
   // buffering and buffered carry a matching, session-unique bufferId as the
   // third argument. The adapter serializes buffer cycles and never reuses IDs.
   // buffered completes a pending resume only with that resume's operationId.
@@ -92,13 +95,15 @@
       } else if (type === 'buffered' && activeBufferId !== null && bufferId === activeBufferId && state === 'seeking') {
         activeBufferId = null;
         bufferingDuringSeek = false;
-      } else if (type === 'seeked' && state === 'seeking' && operationId === activeSeekId) {
+      } else if (type === 'seekfailed' && state === 'seeking' && operationId === activeSeekId) {
+        fail('seek-failed');
+      } else if ((type === 'seeked' || type === 'seekrejected') && state === 'seeking' && operationId === activeSeekId) {
         activeSeekId = null;
         if (bufferingDuringSeek) {
           bufferingDuringSeek = false;
           beforeBuffering = beforeSeeking;
-          transition('buffering');
-        } else { transition(beforeSeeking); }
+          transition('buffering', type === 'seekrejected' ? 'seek-rejected' : null);
+        } else { transition(beforeSeeking, type === 'seekrejected' ? 'seek-rejected' : null); }
       } else if (type === 'ended' && (state === 'preparing' || state === 'playing' || state === 'paused' || state === 'buffering' || state === 'seeking')) {
         revision += 1;
         expected = '';

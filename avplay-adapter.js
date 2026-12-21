@@ -1,6 +1,10 @@
 (function (root) {
   'use strict';
 
+  // Movie and clip adapters share Samsung's native player. Keep a new open
+  // behind the outgoing seek, even when it comes from a different adapter.
+  var closingPlayers = [];
+
   // Bridges Samsung's asynchronous AVPlay callbacks to playback.js. A new
   // generation invalidates callbacks from a previous open/seek immediately.
   function create(avplay, options) {
@@ -13,7 +17,8 @@
     var lastPosition = 0;
     var lastDuration = 0;
     var seekPending = false;
-    var closePending = false;
+    var playState = '';
+    var closing = null;
     var subtitleListener = null;
     var progressListener = null;
 
@@ -25,31 +30,62 @@
 
     function closePlayer() {
       if (!opened) { return; }
+      opened = false;
       try { avplay.stop(); } catch (ignore) {}
       avplay.close();
-      opened = false;
-      closePending = false;
+    }
+
+    function finishClose() {
+      var release = closing;
+      if (!release) { return; }
+      closing = null;
+      if (release.timer !== null) { root.clearTimeout(release.timer); }
+      closingPlayers.splice(closingPlayers.indexOf(release), 1);
+      seekPending = false;
+      try { closePlayer(); } catch (ignore) {}
+      if (release.next) { release.next(); }
     }
 
     function stop() {
       generation += 1;
       handler = null;
       activeBuffer = null;
-      seekRevision += 1;
-      if (seekPending) { closePending = true; return; }
+      if (seekPending) {
+        if (!closing) {
+          closing = { api: avplay, operation: seekRevision, timer: null, next: null };
+          closingPlayers.push(closing);
+          // A lost seek callback must not indefinitely block the next movie.
+          if (root.setTimeout) { closing.timer = root.setTimeout(finishClose, 2000); }
+        }
+        return;
+      }
       closePlayer();
     }
 
     function prepare(source, callback) {
-      var session;
-      var pending = true;
-      if (seekPending) { throw new Error('seek-pending'); }
+      var session, i;
       if (opened) { stop(); }
       session = ++generation;
       handler = callback;
       activeBuffer = null;
       lastPosition = 0;
       lastDuration = 0;
+      playState = '';
+      for (i = 0; i < closingPlayers.length; i += 1) {
+        if (closingPlayers[i].api === avplay) {
+          closingPlayers[i].next = function () {
+            if (session !== generation) { return; }
+            try { openSource(source, session); }
+            catch (error) { if (session === generation && handler) { handler('error'); } }
+          };
+          return;
+        }
+      }
+      openSource(source, session);
+    }
+
+    function openSource(source, session) {
+      var pending = true;
       avplay.open(source);
       opened = true;
       if (options && options.resumeBufferSeconds && typeof avplay.setBufferingParam === 'function') {
@@ -79,9 +115,9 @@
           if (session === generation && handler) { handler('ended'); }
         },
         oncurrentplaytime: function (milliseconds) {
-          if (session !== generation || typeof milliseconds !== 'number' || !isFinite(milliseconds) || milliseconds < 0) { return; }
+          if (session !== generation || seekPending || typeof milliseconds !== 'number' || !isFinite(milliseconds) || milliseconds < 0) { return; }
           lastPosition = milliseconds / 1000;
-          if (!seekPending && progressListener) { progressListener(lastPosition); }
+          if (progressListener) { progressListener(lastPosition); }
         },
         onsubtitlechange: function (duration, text, data3, data4) {
           if (session === generation && handler && subtitleListener && (data3 === '0' || data3 === 0) && typeof text === 'string') {
@@ -96,7 +132,7 @@
       avplay.prepareAsync(function () {
         if (session === generation && handler && pending) {
           pending = false;
-          if (options && options.guardSeekTime) { lastDuration = readTime('getDuration') || 0; }
+          lastDuration = readTime('getDuration') || 0;
           handler('ready');
         }
       }, function () {
@@ -107,34 +143,53 @@
     function play(operationId) {
       var session = generation;
       avplay.play();
-      if (session === generation && handler) { handler('playing', operationId); }
+      if (session === generation && handler) { playState = 'PLAYING'; handler('playing', operationId); }
     }
 
     function pause(operationId) {
       var session = generation;
       avplay.pause();
-      if (session === generation && handler) { handler('paused', operationId); }
+      if (session === generation && handler) { playState = 'PAUSED'; handler('paused', operationId); }
+    }
+
+    function confirmedSeekRejection(positionBefore, started) {
+      var position, elapsed;
+      if (!opened || closing || !playState || typeof avplay.getState !== 'function') { return false; }
+      try { if (avplay.getState() !== playState) { return false; } } catch (ignore) { return false; }
+      position = readTime('getCurrentTime');
+      elapsed = playState === 'PLAYING' ? Math.min(20, Math.max(0, Date.now() - started) / 1000) : 0;
+      // The clock may advance naturally. A reset or jump away from it is not recoverable.
+      if (position === null || position < positionBefore - 1 || position > positionBefore + elapsed + 1) { return false; }
+      lastPosition = position;
+      return true;
     }
 
     function seek(seconds, operationId) {
       var session = generation;
-      var operation = ++seekRevision;
+      var operation, positionBefore = lastPosition, started = Date.now();
       var pending = true;
       if (typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0 || seconds > 2147483.647) { throw new Error('invalid-seek'); }
+      if (seekPending) { throw new Error('seek-in-progress'); }
+      operation = ++seekRevision;
       seekPending = true;
       function complete(error) {
         if (!pending) { return; }
-        pending = false; seekPending = false;
-        if (closePending) { try { closePlayer(); } catch (ignore) {} return; }
-        if (session === generation && handler && operation === seekRevision) { handler(error ? 'error' : 'seeked', operationId); }
+        pending = false;
+        if (closing && closing.operation === operation) { finishClose(); return; }
+        if (session !== generation || operation !== seekRevision) { return; }
+        seekPending = false;
+        if (handler) {
+          handler(error ? (confirmedSeekRejection(positionBefore, started) ? 'seekrejected' : 'seekfailed') : 'seeked', operationId);
+        }
       }
       try { avplay.seekTo(Math.floor(seconds * 1000), function () { complete(false); }, function () { complete(true); }); }
-      catch (error) { seekPending = false; throw error; }
+      catch (error) { complete(true); }
     }
 
     function readTime(method) {
       var value;
-      if (!opened || (seekPending && options && options.guardSeekTime) || typeof avplay[method] !== 'function') { return null; }
+      // AVPlay forbids other native calls until an asynchronous seek completes.
+      if (!opened || closing || seekPending || typeof avplay[method] !== 'function') { return null; }
       try { value = avplay[method](); } catch (ignore) { return null; }
       return typeof value === 'number' && isFinite(value) && value >= 0 ? value / 1000 : null;
     }
@@ -179,7 +234,7 @@
       setProgressListener: function (callback) { progressListener = callback; },
       getPosition: function () { var current = readTime('getCurrentTime'); if (current !== null) { lastPosition = current; } return lastPosition; },
       getDuration: function () {
-        if (seekPending && options && options.guardSeekTime) { return lastDuration; }
+        if (seekPending) { return lastDuration; }
         var duration = readTime('getDuration') || 0;
         if (duration > 0) { lastDuration = duration; }
         return duration;

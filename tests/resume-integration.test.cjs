@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { createPreviewServer } = require('../scripts/preview.cjs');
 
-for (const method of ['DirectPlay', 'Transcode']) test(method + ': Wiederaufnahme wartet auf bestätigte Suche und meldet keine frühere Position', async () => {
+async function withResumePage(method, run) {
   const server = createPreviewServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -53,6 +53,16 @@ for (const method of ['DirectPlay', 'Transcode']) test(method + ': Wiederaufnahm
     await page.locator('#auth-password').fill('test-password');
     await page.locator('#auth-submit').click();
     await page.waitForFunction(() => document.querySelector('[data-movie-id="movie-0"]'));
+    await run(page, calls);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+for (const method of ['DirectPlay', 'Transcode']) test(method + ': Wiederaufnahme wartet auf bestätigte Suche und meldet keine frühere Position', () => withResumePage(method, async (page, calls) => {
     assert.equal(calls[0].body.Username, 'Test');
     assert.match(calls[0].auth, /^MediaBrowser /);
     assert.match(calls[1].auth, /Token="mock-token"/);
@@ -102,9 +112,63 @@ for (const method of ['DirectPlay', 'Transcode']) test(method + ': Wiederaufnahm
     assert.equal(reports[0].path, '/Sessions/Playing');
     assert.equal(reports[0].body.PositionTicks, 300000000);
     assert.equal(await page.evaluate(() => window.avplayTest.seeks), 1);
-  } finally {
-    await page.close();
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
+}));
+
+async function playResumeMovie(page) {
+  page.setDefaultTimeout(5000);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await page.waitForFunction(() => document.activeElement.getAttribute('data-movie-id') === 'movie-5');
+  await page.keyboard.press('Enter');
+  await page.locator('#play-button').click();
+}
+
+test('Legacy: falscher Fortsetzpunkt stoppt das Video, OK versucht dieselbe Position erneut', () => withResumePage('DirectPlay', async (page, calls) => {
+  await playResumeMovie(page);
+  await page.waitForFunction(() => window.avplayTest.pendingSeek);
+  await page.evaluate(() => {
+    const av = window.avplayTest;
+    av.pendingSeek();
+    av.position = 0;
+    av.listener.onbufferingcomplete();
+  });
+  assert.equal(await page.evaluate(() => window.avplayTest.state), 'NONE');
+  assert.equal(await page.locator(':focus').textContent(), 'Erneut versuchen');
+  assert.equal(await page.locator('#player-status').textContent(), 'Fortsetzen fehlgeschlagen.');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'player-exit');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.avplayTest.seeks === 2);
+  assert.equal(calls.filter(call => call.path.startsWith('/Sessions/Playing')).length, 0);
+  const start = page.waitForRequest(request => request.url().endsWith('/Sessions/Playing'));
+  await page.evaluate(() => {
+    const av = window.avplayTest;
+    av.pendingSeek();
+    av.listener.onbufferingcomplete();
+  });
+  assert.equal((await start).postDataJSON().PositionTicks, 300000000);
+  assert.equal(await page.locator('#player-forward').textContent(), '+10 s');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'play-button');
+}));
+
+test('Legacy: ausbleibender Suchrückruf bietet Neustart an und überschreibt keinen Fortschritt', () => withResumePage('Transcode', async (page, calls) => {
+  await page.evaluate(() => {
+    const timer = window.setTimeout;
+    window.setTimeout = (fn, delay) => timer(fn, delay === 18000 ? 80 : delay);
+    window.avplayTest.position = 0;
+  });
+  await playResumeMovie(page);
+  await page.getByText('Fortsetzen fehlgeschlagen.', { exact: true }).waitFor({ timeout: 3000 });
+  assert.equal(await page.locator(':focus').textContent(), 'Erneut versuchen');
+  assert.equal(calls.filter(call => call.path.startsWith('/Sessions/Playing')).length, 0);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator(':focus').textContent(), 'Von Anfang an');
+  const start = page.waitForRequest(request => request.url().endsWith('/Sessions/Playing'), { timeout: 5000 });
+  await page.keyboard.press('Enter');
+  assert.equal((await start).postDataJSON().PositionTicks, 0);
+  await page.evaluate(() => window.avplayTest.pendingSeek());
+  assert.equal(await page.evaluate(() => window.avplayTest.state), 'PLAYING');
+  assert.equal(await page.evaluate(() => window.avplayTest.seeks), 1);
+  assert.equal(await page.locator('#player-timeline').isVisible(), true);
+}));

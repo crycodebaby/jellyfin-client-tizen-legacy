@@ -24,6 +24,28 @@
 .motion-full #recommendation-play.is-focused:not([aria-busy="true"]) svg { -webkit-animation: recommendation-cue 140ms ease-out; animation: recommendation-cue 140ms ease-out; }
 @-webkit-keyframes recommendation-cue { 50% { -webkit-transform: translateX(4px); } }
 @keyframes recommendation-cue { 50% { transform: translateX(4px); } }
+/* The focus frame stays still while the monogram responds inside the tile. */
+.motion-full #profile-rows .profile-avatar, .motion-full #recommendation-modal[data-mode="send"] .profile-avatar {
+  -webkit-transition: -webkit-transform 170ms ease-out; transition: transform 170ms ease-out;
+}
+.motion-full #profile-rows .is-focused .profile-avatar,
+.motion-full #recommendation-modal[data-mode="send"] .is-focused .profile-avatar {
+  -webkit-transform: translateY(-2px) scale(1.035); transform: translateY(-2px) scale(1.035);
+}
+.motion-full #profile-rows .is-avatar-idle .profile-avatar::before,
+.motion-full #recommendation-modal[data-mode="send"] .is-avatar-idle .profile-avatar::before {
+  -webkit-animation: smairys-avatar-idle 1050ms ease-in-out; animation: smairys-avatar-idle 1050ms ease-in-out;
+}
+.motion-full #recommendation-modal[data-mode="send"] .profile-row[aria-pressed="true"]::after {
+  -webkit-animation: smairys-avatar-check 180ms ease-out both; animation: smairys-avatar-check 180ms ease-out both;
+}
+.motion-reduced #recommendation-modal[data-mode="send"] .profile-row[aria-pressed="true"]::after {
+  -webkit-animation: smairys-fade 100ms ease-out both; animation: smairys-fade 100ms ease-out both;
+}
+@-webkit-keyframes smairys-avatar-idle { 0%, 100% { opacity: 0; } 46% { opacity: .46; } }
+@keyframes smairys-avatar-idle { 0%, 100% { opacity: 0; } 46% { opacity: .46; } }
+@-webkit-keyframes smairys-avatar-check { from { opacity: 0; -webkit-transform: scale(.85); } to { opacity: 1; -webkit-transform: scale(1); } }
+@keyframes smairys-avatar-check { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
 .motion-full .home-history.is-expanded #home-recent { -webkit-animation: smairys-history-reveal 170ms ease-out both; animation: smairys-history-reveal 170ms ease-out both; }
 @-webkit-keyframes smairys-history-reveal { from { opacity: .56; -webkit-transform: translateY(-6px); } to { opacity: 1; -webkit-transform: translateY(0); } }
 @keyframes smairys-history-reveal { from { opacity: .56; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }

@@ -16,7 +16,7 @@ Die TV-Laufzeit hält Start, Filme und die zuletzt geöffnete Vorschau kurz im S
 
 ## Aktueller Freigabestand
 
-- Der gemeinsame Quellstand verwendet das Manifest 0.1.75. Das erste Legacy-Gerät und der Neo QLED melden 0.1.75 mit neuem Player-HUD, Zeitleiste und korrigiertem Fokus zum Zurückpfeil. Für das zweite Legacy-Gerät ist zuletzt 0.1.71 belegt. Die Geräteabnahme für das schnelle Spulen und den Fokusweg steht aus. [Gerätehistorie](TIZEN_BUILD.md)
+- Der Stabilisierungsstand 0.1.76 ist auf dem ersten Legacy-TV und dem Neo QLED installiert und gestartet. Beide melden die neue Version. Für den zweiten Legacy-TV ist Installation und Start von 0.1.75 belegt. Connect mit Clip-Auftragsdatenbank und der Filmvorschlag-Dienst wurden lokal neu gestartet und geprüft. Die Bedienabnahme steht aus. [Gerätehistorie](TIZEN_BUILD.md)
 - Filmvorschläge haben einen eigenen HTTPS-Dienst mit SQLite. Die TV-Transporte wurden auf den Zielgeräten geprüft. Versand und Wiedergabe mit Familienprofilen bleiben eine eigene Abnahme. [Filmvorschläge](TV_FILMVORSCHLAEGE.md)
 - Die Web-App ist lokal startbar. Ein aktuell laufender Dienst und privater Fernzugriff sind getrennt zu prüfen. [Web-App](WEB_APP.md)
 - Direktwiedergabe und HLS verwenden denselben Ablauf zum Fortsetzen. HLS-Sprünge und Tonwechsel brauchen Prüfungen mit echten Medien. Das Legacy-Geräteprofil bleibt auf MP4/H.264/AAC mit 12 Mbit/s begrenzt.

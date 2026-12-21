@@ -44,5 +44,18 @@ test('Clip-Worker lehnt fremde Felder, ungültige Grenzen und manipulierte Kennu
 });
 test('Fehlerhafte oder nicht autorisierte Quelle erzeugt keinen Clip',async()=>{
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'smairys-rejected-'));
-  try {const worker=createClipWorker({root:temp,ffmpeg:path.resolve('ffmpeg'),ffprobe:path.resolve('ffprobe'),resolveSource:async()=>{throw Error('unauthorized')}});const id=worker.submit('session',{itemId:'film',mediaSourceId:'source',audioIndex:1,start:0,end:2});assert.equal((await done(worker,id)).state,'failed');assert.deepEqual(await fs.readdir(temp),[]);} finally {await fs.rm(temp,{recursive:true,force:true});}
+  try {
+    const failures = [];
+    const worker = createClipWorker({
+      root: temp,
+      ffmpeg: path.resolve('ffmpeg'),
+      ffprobe: path.resolve('ffprobe'),
+      resolveSource: async () => { throw Error('unauthorized'); },
+      recordFailure: stage => failures.push(stage)
+    });
+    const id = worker.submit('session', {itemId:'film',mediaSourceId:'source',audioIndex:1,start:0,end:2});
+    assert.equal((await done(worker,id)).state,'failed');
+    assert.deepEqual(failures, ['source']);
+    assert.deepEqual(await fs.readdir(temp), []);
+  } finally { await fs.rm(temp,{recursive:true,force:true}); }
 });

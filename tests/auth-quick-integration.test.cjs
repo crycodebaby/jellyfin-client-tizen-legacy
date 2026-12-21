@@ -16,7 +16,7 @@ test('Quick Connect und automatische Wiederherstellung unterscheiden Ausfall, Ab
   await page.goto(base + '/?preview=1'); await page.locator('#profile-button').click(); await page.locator('#settings-open').click(); await page.locator('#server-url').fill(base); await page.locator('#settings-back').click();
   await page.locator('#quick-open').click(); await page.getByText('123456',{exact:true}).waitFor();
   await page.locator('#connection-modal').waitFor({state:'hidden'}); assert.equal(await page.locator('#auth-logout').isVisible(),false);
-  assert.ok(await page.evaluate(()=>localStorage.getItem('smairys.session'))); assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('smairys.connection'))).password,'');
+  assert.ok(await page.evaluate(()=>localStorage.getItem('smairys.session'))); assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('smairys.connection'))).password,undefined);
   await page.reload(); await page.waitForFunction(()=>document.getElementById('auth-logout').style.display!=='none');
   state='offline'; await page.reload(); await page.waitForFunction(()=>document.getElementById('connection-status').textContent.indexOf('nicht erreichbar')!==-1); assert.ok(await page.evaluate(()=>localStorage.getItem('smairys.session')));
   state='ok'; await page.locator('#profile-button').click(); await page.waitForFunction(()=>document.getElementById('auth-logout').style.display!=='none'); await page.locator('#auth-logout').click(); assert.equal(await page.evaluate(()=>localStorage.getItem('smairys.session')),null);

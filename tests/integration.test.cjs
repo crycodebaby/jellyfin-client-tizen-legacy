@@ -149,8 +149,8 @@ test('Profilstatus und Einstellungen sind mit wenigen Fernbedienungstasten errei
     assert.equal(await page.locator('#connection-status').textContent(), 'Angemeldet.');
     assert.equal(await page.locator('#auth-logout').isVisible(), true);
     assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'user');
-    for (const expected of ['auth-open', 'phone-open', 'settings-open']) {
-      await page.keyboard.press('ArrowDown');
+    for (const [direction, expected] of [['ArrowDown', 'auth-open'], ['ArrowRight', 'phone-open'], ['ArrowRight', 'settings-open']]) {
+      await page.keyboard.press(direction);
       assert.equal(await page.locator(':focus').getAttribute('id'), expected);
     }
     await page.keyboard.press('Enter'); assert.equal(await page.locator(':focus').getAttribute('id'), 'server-url');
@@ -283,7 +283,7 @@ test('Oberfläche, HTTP-Transport und Jellyfin-Client arbeiten mit API-Testantwo
     await page.locator('#auth-logout').click();
     await page.waitForFunction(() => document.getElementById('preview-label').style.display !== 'none');
     const stored = await page.evaluate(() => localStorage.getItem('smairys.connection'));
-    assert.deepEqual(JSON.parse(stored), { server: base, username: 'Test', password: '' });
+    assert.deepEqual(JSON.parse(stored), { server: base, username: 'Test' });
     assert.doesNotMatch(stored, /mock-token/);
     assert.equal(await page.evaluate(() => localStorage.getItem('smairys.session')), null, 'Abmelden entfernt die gespeicherte Sitzung');
     await page.reload();
@@ -322,7 +322,7 @@ test('Gerätevorgabe und gespeicherte Adresse bleiben editierbar und sind an den
     assert.equal(await page.locator('#server-url').inputValue(), base);
     await page.locator('#check-server').click();
     await page.waitForFunction(() => document.getElementById('connection-status').textContent.indexOf('Verbunden') !== -1);
-    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('smairys.connection'))), { server: base, username: '', password: '' });
+    assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('smairys.connection'))), { server: base, username: '' });
     await page.evaluate((url) => localStorage.setItem('smairys.connection', JSON.stringify({ server: url, username: 'Saved' })), base);
     await page.reload();
     await page.locator('#profile-button').click();

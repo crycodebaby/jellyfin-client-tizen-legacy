@@ -89,6 +89,7 @@ test('Filmvorschläge über vertrauensgeprüftes HTTPS mit echten HTTP-Anfragen 
   let senderCanSee = true;
   let upstreamFailure = false;
   let recipientDisabled = false;
+  let publicName = 'Konto B neu';
   const extraFilms = new Set();
   const hiddenFromRecipient = new Set();
   const servedPaths = [];
@@ -103,6 +104,7 @@ test('Filmvorschläge über vertrauensgeprüftes HTTPS mit echten HTTP-Anfragen 
     if (!user) { return json(401, {}); }
     if (upstreamFailure) { return json(503, {}); }
     if (request.url === '/Users/Me') { return json(200, { Id: user, Policy: { IsDisabled: user === recipient && recipientDisabled } }); }
+    if (request.url === '/Users/Public') { return json(200, [{Id:recipient, Name:publicName},{Id:outsider,Name:'Nicht freigegeben'}]); }
     const metadata = id => ({ Id: id, Name: 'Beispielfilm', Type: 'Movie', ProductionYear: 2007, ImageTags: { Primary: 'demo' },
       Path: 'internal-path', UserData: { Played: true } });
     const canSee = id => (id === film || extraFilms.has(id)) &&
@@ -137,7 +139,9 @@ test('Filmvorschläge über vertrauensgeprüftes HTTPS mit echten HTTP-Anfragen 
     }).on('error', reject);
   });
   assert.deepEqual(health, [200, { service: 'smairys-recommendations', ok: true }]);
-  assert.deepEqual(contacts.body, { contacts: [{ id: recipient, name: 'Konto B' }] });
+  assert.deepEqual(contacts.body, { contacts: [{ id: recipient, name: 'Konto B neu' }] });
+  publicName = 'Konto B umbenannt';
+  assert.deepEqual((await call('contacts', 'profile-a')).body, { contacts: [{ id: recipient, name: 'Konto B umbenannt' }] });
   assert.equal(contacts.headers['cache-control'], 'private, no-store');
   assert.equal(contacts.headers['access-control-allow-origin'], 'null');
   assert.equal((await call('inbox', 'invalid')).status, 401);

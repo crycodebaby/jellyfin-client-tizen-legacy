@@ -36,8 +36,8 @@ test('TV meldet nur das gewählte Profil ab und bietet übrige Profile ohne Pass
     await page.locator('#settings-open').click();
     await page.locator('#forget-profile').click();
     assert.equal(await page.locator(':focus').getAttribute('data-remove-id'), 'Alex');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('#profile-button-name').textContent(), 'Alex');
     assert.equal(await page.locator('[data-remove-id="Robin"]').count(), 0);
@@ -71,6 +71,7 @@ test('Zwei Profile wechseln ohne Logout und erhalten getrennte Sitzungstoken', a
       return route.fulfill({json:{AccessToken:'token-'+name,User:{Id:name,Name:name}}});
     });
     await page.route('**/Users/A',route=>route.fulfill({status:targetStatus,json:{Id:'A',Name:'A'}}));
+    await page.route('**/Users/Public',route=>route.fulfill({json:[{Id:'A',Name:'Alexandra mit einem langen Profilnamen'},{Id:'C',Name:'Ein neues Konto'}]}));
     await page.route('**/Items?*',route=>route.fulfill({json:{Items:[],StartIndex:0,TotalRecordCount:0}}));
     await page.route('**/Sessions/Logout',route=>{logout.push(route.request().headers().authorization);return route.fulfill({status:204,body:''});});
     await page.goto(base+'/?preview=1');
@@ -90,6 +91,14 @@ test('Zwei Profile wechseln ohne Logout und erhalten getrennte Sitzungstoken', a
     await page.locator('#profile-button').click();
     assert.equal(await page.locator('.profile-row').count(),2);
     assert.equal(await page.locator('.profile-row[aria-current]').textContent(),'BB✓ Aktiv');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'A');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator(':focus').getAttribute('id'), 'auth-open');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator(':focus').getAttribute('data-profile-id'), 'A');
+    await page.locator('#profile-rows [data-profile-id="A"] .profile-row-name').filter({ hasText: 'Alexandra mit einem langen Profilnamen' }).waitFor();
+    assert.equal(await page.locator('#profile-rows [data-profile-id="C"]').count(), 0);
     for (const status of [503, 401]) {
       targetStatus = status;
       await page.locator('[data-profile-id="A"]').click();
