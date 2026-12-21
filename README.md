@@ -26,6 +26,12 @@ Nach der Anmeldung zeigt die App persönliche Filmreihen, Sammlungen, Merkliste 
 
 Die Oberfläche verwendet HTML, CSS und ES5-JavaScript ohne Framework. Desktop-Vorschau ist hilfreich für Layout und Logik, bestätigt aber keine Kompatibilität mit dem TV.
 
+## Deutsche Untertitel für fremdsprachige Szenen
+
+Mit [Jellyfin Forced Subtitles](https://github.com/crycodebaby/jellyfin-forced-subtitles) kannst du auf einem Windows-PC einzelne fremdsprachige Dialoge in deutsch synchronisierten Filmen übersetzen. Whisper und Ollama erstellen lokal einen Entwurf. Nach deiner Prüfung speichert das Werkzeug die Untertitel als `Film.de.forced.srt` neben dem Video.
+
+Aktualisiere anschließend die Jellyfin-Bibliothek. Die Spurauswahl hängt vom Player und den Profileinstellungen ab. Das Werkzeug läuft unabhängig von der TV-App. Die [Einrichtung und der erste Test](https://github.com/crycodebaby/jellyfin-forced-subtitles#einrichtung) sind im eigenen Repository beschrieben.
+
 ## Lokale Vorschau
 
 Mit Node.js ab Version 22 im Projektordner den Vorschau-Server starten und `http://127.0.0.1:8000/?preview=1` im Browser öffnen:
