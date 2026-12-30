@@ -8,10 +8,13 @@ Der [Untertitel-Pilot](docs/TV_FORCED_SUBTITLES.md) beschreibt deutsche Forced-U
 
 ## Nächste Geräteabnahme
 
+- [ ] Beim zweiten Legacy-TV die tatsächlich installierte Version vor einem Update separat abfragen. Die ältere Startbestätigung ersetzt keine aktuelle Versionsmeldung.
+- [ ] Die Teilabnahme von Spulen und deutschen Untertiteln auf dem ersten Legacy-TV auf dem Neo nachholen. Nach Sprüngen und beim Fortsetzen die Synchronität mit Direktwiedergabe und geeignetem HLS prüfen.
+
 - [ ] Auf Tizen 2.4 und 9 jeweils Fortsetzen, Neuversuch, „Von Anfang an“ und den Wechsel während eines laufenden Sprungs mit echten Filmen prüfen. Den Schlussbericht bei einer kurzen Netzunterbrechung kontrollieren.
 - [ ] Avatar-Mikroanimationen in Profilwahl und Filmvorschlägen bei Voll, Reduziert und Aus auf beiden Tizen-Zielen prüfen.
 
-- [ ] Gemeinsamen Stand 0.1.75 auf beiden Tizen-Zielen mit echten Medien abnehmen. HUD, schnelles Spulen und Fokus zum sichtbaren Zurückpfeil prüfen. Auf Tizen 9 zusätzlich wiederholte Sprünge, HLS-Neuversuch und Rückkehr zum Fortsetzpunkt prüfen. [Buildprofile](docs/TIZEN_BUILD.md) · [Neo-Player](docs/TIZEN_9_PLAYER.md)
+- [ ] Die offenen Geräteprüfungen für den gemeinsamen Player auf dem jeweils installierten Stand fortsetzen. Zuletzt belegt sind 0.1.79 auf dem ersten Legacy-TV und dem Neo sowie 0.1.75 auf dem zweiten Legacy-TV. Vor dem Test die tatsächliche Version prüfen. HUD, schnelles Spulen und Fokus zum sichtbaren Zurückpfeil prüfen. Auf Tizen 9 zusätzlich wiederholte Sprünge, HLS-Neuversuch und Rückkehr zum Fortsetzpunkt prüfen. [Buildprofile](docs/TIZEN_BUILD.md) · [Neo-Player](docs/TIZEN_9_PLAYER.md)
 - [x] Fokusrahmen, Scroll-Pfeile, Listenende und gefühltes Tempo auf dem ersten Tizen-2.4-TV mit 0.1.67 bestätigen. Die gemeldete Wartezeit auf die Besetzung wird separat geprüft.
 - [x] 0.1.68 auf dem ersten Tizen-2.4-TV durch den Nutzer abnehmen lassen.
 - [ ] Wiederaufnahme nach gezielt ausgelöstem WLAN-Aussetzer und die übrigen Geräte aus Sitzabstand prüfen. Suchfeld/TV-Tastatur, Profil mit Update, lange Namen und echte Poster kontrollieren.
@@ -57,7 +60,7 @@ Der [Untertitel-Pilot](docs/TV_FORCED_SUBTITLES.md) beschreibt deutsche Forced-U
 
 ## Konten und Betrieb
 
-- [ ] Passwort-Fallback und sichere Tokenablage auf Tizen prüfen.
+- [ ] Auf beiden Profilen die Migration alter Passwortfelder, fehlgeschlagene Speicherzugriffe und die Tokenablage prüfen. Nach einem Neustart kontrollieren, welche Anmeldung erhalten blieb.
 - [ ] Namentliches Abmelden und Profilauswahl danach am Tizen-Gerät abnehmen. QR-Fallback bei einem nicht erreichbaren Connect-Dienst prüfen.
 - [ ] Registrierten Connect-Autostart nach Windows-Neustart prüfen. Erneuten QR-Versuch und Ablauf auf dem ersten Tizen-2.4-TV mit Handy abnehmen. [Handy-Verbindung](docs/PHONE_COMPANION.md).
 - [ ] Jellyfin läuft im interaktiven Windows-Konto. Im Wartungsfenster eine echte Sicherung getrennt wiederherstellen, den automatischen Start von Jellyfin und Smairys einrichten und vor der Windows-Anmeldung abnehmen. [Heimserver](docs/HOME_SERVER.md).

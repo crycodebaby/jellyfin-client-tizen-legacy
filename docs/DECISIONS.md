@@ -12,7 +12,7 @@ Jellyfin PlaybackInfo ermittelt eine Quelle für ein konservatives Geräteprofil
 
 ## Anmeldung: Server und Benutzername merken
 
-Die App speichert nach erfolgreicher Serverprüfung die editierbare Serveradresse und nach erfolgreicher Anmeldung den zugehörigen Benutzernamen. Gespeicherte Sitzungen haben Vorrang. Ein Passwort-Fallback besteht, wenn bei Passwortanmeldung die Sitzung nicht gespeichert werden kann. Siehe D12. Nicht verfügbarer Speicher darf den Login nicht verhindern. Für ein privates Testpaket kann eine lokale Servervorgabe ergänzt werden; der Quellstand enthält keine privaten Adressen oder Passwörter. Der Nutzer bestätigte die schnelle erneute Anmeldung nach einem App-Neustart auf dem Ziel-TV; die Löschfunktion ist dort noch zu prüfen.
+Die App speichert nach erfolgreicher Serverprüfung die editierbare Serveradresse und nach erfolgreicher Anmeldung den zugehörigen Benutzernamen. Gespeicherte Sitzungen haben Vorrang. Seit dem Stabilisierungsstand wird auch bei Speicherfehlern kein Passwort als Ersatz für den Sitzungstoken gespeichert. Siehe D12. Nicht verfügbarer Speicher darf den Login nicht verhindern. Für ein privates Testpaket kann eine lokale Servervorgabe ergänzt werden; der Quellstand enthält keine privaten Adressen oder Passwörter. Der Nutzer bestätigte die schnelle erneute Anmeldung nach einem App-Neustart auf dem Ziel-TV; die Löschfunktion ist dort noch zu prüfen.
 
 ## D1 – Statische Web-App für Phase 0
 
@@ -60,7 +60,7 @@ Die App speichert nach erfolgreicher Serverprüfung die editierbare Serveradress
 
 ## D12 – Gespeicherte Sitzungen pro Server und Benutzer
 
-**Status:** implementiert, echter Login auf dem TV bestätigt. Sitzungstoken und Gerätekennungen werden im localStorage dauerhaft gespeichert. Profile sind nach Serveradresse und Benutzer-ID getrennt. Beim Wechsel wird die Zielsitzung serverseitig geprüft. Der Webspeicher ist nicht als verschlüsselte Ablage belegt. Ein Passwort-Fallback aus der bisherigen Anmeldung besteht weiterhin. Abmelden löscht die lokale Sitzung sofort und versucht den serverseitigen Logout; bei Netzwerkfehler ist dessen Erfolg nicht garantiert. Jede Anmeldung verwendet vorläufig eine neue Gerätekennung, um alte und neue Sitzungen bei einem Logout-Rennen zu trennen. Das kann zusätzliche Geräteeinträge auf dem Server erzeugen; eine stabile Geräteidentität und sichere Wiederherstellung benötigen weitere Prüfung. HTTP schützt Zugangsdaten und Token nicht vor Mitlesen im Netzwerk.
+**Status:** implementiert, echter Login auf dem TV bestätigt. Sitzungstoken und Gerätekennungen werden im localStorage dauerhaft gespeichert. Profile sind nach Serveradresse und Benutzer-ID getrennt. Beim Wechsel wird die Zielsitzung serverseitig geprüft. Der Webspeicher ist nicht als verschlüsselte Ablage belegt. Die frühere Passwortablage entfällt. Beim Lesen versucht die App, alte Passwortfelder zu entfernen. Das muss am Gerät auch bei blockiertem Speicher überprüft werden. Abmelden löscht die lokale Sitzung sofort und versucht den serverseitigen Logout; bei Netzwerkfehler ist dessen Erfolg nicht garantiert. Jede Anmeldung verwendet vorläufig eine neue Gerätekennung, um alte und neue Sitzungen bei einem Logout-Rennen zu trennen. Das kann zusätzliche Geräteeinträge auf dem Server erzeugen; eine stabile Geräteidentität und sichere Wiederherstellung benötigen weitere Prüfung. HTTP schützt Zugangsdaten und Token nicht vor Mitlesen im Netzwerk.
 
 ## D13 – Begrenztes Filmfenster
 

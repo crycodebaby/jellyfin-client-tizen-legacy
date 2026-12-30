@@ -2,6 +2,11 @@
 
 Private TV-Teststände. Den geprüften Installations- und Gerätestand führt der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
+## 0.1.79 · Abgleich der TV-Profile
+
+- Das Manifest bezeichnet jetzt den bereits privat getesteten Quellstand für Tizen 2.4 und Tizen 9. Der Abgleich vom 30.12.2026 ändert weder die Playerlogik noch die Windows-Dienste. Es wurde kein weiteres Installationspaket freigegeben.
+- Die privaten Zwischenstände 0.1.77 und 0.1.78 sowie die getrennten Nachweise für Spulen und externe Untertitel stehen im [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
+
 ## 0.1.76 · Stabilisierungsstand
 
 - Ein verzögerter AVPlay-Suchrückruf kann die nächste Quelle nicht mehr schließen. Wenn Fortsetzen scheitert, bietet der Player einen Neuversuch und den Start von Anfang an an.

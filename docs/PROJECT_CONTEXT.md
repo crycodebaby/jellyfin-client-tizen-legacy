@@ -16,7 +16,7 @@ Die TV-Laufzeit hält Start, Filme und die zuletzt geöffnete Vorschau kurz im S
 
 ## Aktueller Freigabestand
 
-- Der Stabilisierungsstand 0.1.76 ist auf dem ersten Legacy-TV und dem Neo QLED installiert und gestartet. Beide melden die neue Version. Für den zweiten Legacy-TV ist Installation und Start von 0.1.75 belegt. Connect mit Clip-Auftragsdatenbank und der Filmvorschlag-Dienst wurden lokal neu gestartet und geprüft. Die Bedienabnahme steht aus. [Gerätehistorie](TIZEN_BUILD.md)
+- Das Quellmanifest steht seit dem Abgleich vom 30.12.2026 auf 0.1.79. Am 21.12. wurden Installation und Start dieser privaten Version auf dem ersten Legacy-TV und dem Neo belegt. Spulen und deutsche Untertitel sind auf dem ersten Legacy-TV bestätigt. Die entsprechende Neo-Prüfung bleibt offen. Beim zweiten Legacy-TV sind Installation und Start von 0.1.75 belegt. Es gab beim Abgleich keine neue Geräteabfrage. [Gerätehistorie](TIZEN_BUILD.md)
 - Filmvorschläge haben einen eigenen HTTPS-Dienst mit SQLite. Die TV-Transporte wurden auf den Zielgeräten geprüft. Versand und Wiedergabe mit Familienprofilen bleiben eine eigene Abnahme. [Filmvorschläge](TV_FILMVORSCHLAEGE.md)
 - Die Web-App ist lokal startbar. Ein aktuell laufender Dienst und privater Fernzugriff sind getrennt zu prüfen. [Web-App](WEB_APP.md)
 - Direktwiedergabe und HLS verwenden denselben Ablauf zum Fortsetzen. HLS-Sprünge und Tonwechsel brauchen Prüfungen mit echten Medien. Das Legacy-Geräteprofil bleibt auf MP4/H.264/AAC mit 12 Mbit/s begrenzt.
@@ -33,20 +33,21 @@ Die TV-Laufzeit hält Start, Filme und die zuletzt geöffnete Vorschau kurz im S
 | Connect-TV-Client | companion-tv.js |
 | TV-Updates | updater-tv.js, updater/service.cjs, scripts/publish-tv-update.ps1 |
 | LAN-Dienst und Handyoberfläche | companion/relay.cjs, companion/web |
-| Clipauswahl und Schnitt | clip-selection.js, companion/clip-*.cjs |
+| Clipauswahl, Aufträge und Schnitt | clip-selection.js, companion/clip-api.cjs, companion/clip-jellyfin.cjs, companion/clip-worker.cjs |
+| Filmvorschläge und Posteingang | recommendations-tv.js, companion/recommendation-service.cjs, companion/recommendation-inbox.cjs |
 | Build und Dateiliste | scripts/build-web.ps1, scripts/runtime-files.cjs |
 | Prüfungen | package.json, tests, .github/workflows/checks.yml |
 
 ## Sitzungen und Daten
 
-Jellyfin ist Quelle für Benutzer, Rechte, Medien und Wiedergabestatus. Token und Gerätekennung werden für gespeicherte Profile dauerhaft im localStorage abgelegt. Dieser Speicher ist nicht als verschlüsselt nachgewiesen. Ein Passwort-Fallback besteht bei Speicherfehlern noch. Abmelden entfernt das aktive Profil, andere gespeicherte Profile bleiben erhalten. HTTP im LAN ist unverschlüsselt. Medien-URLs enthalten Tokens, deshalb keine vollständigen URLs protokollieren.
+Jellyfin ist Quelle für Benutzer, Rechte, Medien und Wiedergabestatus. Token und Gerätekennung werden für gespeicherte Profile dauerhaft im localStorage abgelegt. Dieser Speicher ist nicht als verschlüsselt nachgewiesen. Die Verbindungseinstellung enthält Server und Benutzername. Beim Lesen älterer Einstellungen versucht die App, ein noch vorhandenes Passwortfeld zu entfernen. Ein Schreibfehler kann die Bereinigung verhindern. Abmelden entfernt das aktive Profil, andere gespeicherte Profile bleiben erhalten. HTTP im LAN ist unverschlüsselt. Medien-URLs enthalten Tokens, deshalb keine vollständigen URLs protokollieren.
 
 Profile und Sammlungsverknüpfungen sind nach Serveradresse und Benutzer-ID getrennt. Der Wechsel einer Serveradresse ist keine automatische Datenmigration. Neue Jellyfin-IDs erfordern einen eigenen Umzugsablauf.
 
 ## Grenzen
 
 - Fortschritt bei Netzwerkausfall hat keine dauerhafte Offline-Warteschlange.
-- Externe Textuntertitel und Clips sind auf Direktwiedergabe beschränkt.
+- Externe Textuntertitel sind bei Direktwiedergabe und für HLS mit vollständiger Zeitachse vorgesehen. Andere HLS-Zeitachsen bleiben gesperrt. Die Clipauswahl ist auf Direktwiedergabe beschränkt.
 - Clipdateien liegen zentral und benutzergetrennt auf dem PC. Keine mobile Downloadoberfläche, keine Speicherquote. Details in [CLIPS.md](CLIPS.md).
 - Clientseitige HTTPS-Connect-Adresse ist konfigurierbar. Relay-Hostprüfung und QR-Bilder sind noch nicht für beliebigen Proxybetrieb freigegeben.
 - Serienfunktionen nur mit lokalem enableSeries=true für Entwicklung sichtbar.

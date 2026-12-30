@@ -1,6 +1,6 @@
 # Smairys Mediathek
 
-**Deine freie Kinoerfahrung.** Ein eigener Jellyfin-Client für ältere Samsung Smart TVs – entwickelt für die Fernbedienung und Tizen 2.4.
+**Deine freie Kinoerfahrung.** Ein Jellyfin-Client für Samsung Smart TVs mit Tizen 2.4 und Tizen 9, entwickelt für die Fernbedienung.
 
 > **Status:** Öffentliche Quellcode-Vorschau mit privat installierten TV-Testständen. Den aktuellen Prüf- und Gerätestand führen der [Projektkontext](docs/PROJECT_CONTEXT.md) und der [Tizen-Leitfaden](docs/TIZEN_BUILD.md).
 
@@ -12,7 +12,7 @@
 
 Die Smairys Mediathek soll die eigene Jellyfin-Bibliothek auf dem Samsung UE65KU6099 (Modelljahr 2016) übersichtlich und bequem vom Sofa aus zugänglich machen. Jellyfin bleibt die Datenquelle für Bibliotheken, Benutzer, Metadaten und Medien. Diese App ist der TV-Client.
 
-Nach der Anmeldung zeigt die App persönliche Filmreihen, Sammlungen, Merkliste und Besetzung. „Filme“ bündelt die Film- und Personensuche, kombinierbare Filter für Status, Genre, Darsteller und Zeitraum sowie die Sortierung. Smairys Connect ergänzt die TV-Anmeldung per QR und die Filmwahl am Handy. Persönliche Clips benötigen den lokalen Begleitdienst.
+Nach der Anmeldung zeigt die App persönliche Filmreihen, Sammlungen, Merkliste und Besetzung. „Filme“ bündelt die Film- und Personensuche, kombinierbare Filter für Status, Genre, Darsteller und Zeitraum sowie die Sortierung. Smairys Connect ergänzt die TV-Anmeldung per QR und die Filmwahl am Handy. Persönliche Clips benötigen den lokalen Begleitdienst. [Filmvorschläge](docs/TV_FILMVORSCHLAEGE.md) nutzen einen eigenen HTTPS-Dienst. Beide Dienste und der [TV-Updater](docs/TV_UPDATES.md) liegen in diesem Repository.
 
 ## Zielgerät
 
@@ -44,7 +44,7 @@ Die eigene Jellyfin-Adresse ist editierbar. Der öffentliche Quellcode enthält 
 
 Der Server läuft in dieser Entwicklungsumgebung auf demselben Computer. Im Desktop-Browser kann seine lokale Adresse verwendet werden. Vom Fernseher aus bezeichnet `localhost` dagegen den Fernseher; dort muss die vom TV erreichbare Adresse des Computers eingegeben werden. Bei HTTP werden Passwort und Token unverschlüsselt übertragen. Sitzungstoken werden für die automatische Anmeldung und gespeicherte Profile dauerhaft im localStorage abgelegt. Dieser Webspeicher ist nicht als verschlüsselte Ablage nachgewiesen. Abmelden entfernt das aktive gespeicherte Profil. Weitere Profile bleiben für den Profilwechsel verfügbar.
 
-Für die Wiederanmeldung nutzt die App bevorzugt den gespeicherten Sitzungstoken. Scheitert das Speichern der Sitzung, versucht der Passwort-Fallback bei einer Passwortanmeldung, das Passwort im lokalen Gerätespeicher abzulegen. Dieser Speicher ist nicht als verschlüsselt nachgewiesen. „Gespeicherte Anmeldung löschen“ entfernt die gespeicherten Zugangsdaten.
+Die TV-App verwendet für die Wiederanmeldung gespeicherte Sitzungstoken. Die Verbindungseinstellung enthält Server und Benutzernamen. Seit dem Stabilisierungsstand speichert die App kein eingegebenes Passwort mehr. Beim Laden älterer Einstellungen versucht sie, das Passwortfeld zu entfernen. Die Verschlüsselung des lokalen Speichers ist nicht nachgewiesen. „Gespeicherte Anmeldung löschen“ entfernt die gespeicherten Zugangsdaten.
 
 Die Vorschau lässt sich mit den Pfeiltasten, Enter und Escape bedienen. Über **Profil** oder **Server verbinden** öffnest du die Verbindungseinstellungen. Die Beispielkarten lassen sich öffnen und für die laufende Sitzung merken.
 
